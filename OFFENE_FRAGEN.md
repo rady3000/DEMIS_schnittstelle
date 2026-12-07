@@ -61,6 +61,11 @@ Stand: 07.12.2026 · Erledigt = ☑, offen = ☐.
 - ☐ Zertifikatsablage (außerhalb des Repositories), technische Ansprechperson für das CSM-Portal der Bundesdruckerei.
 - ☐ Hauptinstitutionskennzeichen (IK) der Klinik und Betriebsstättennummer (BSNR) für den Antrag und für `NotifierFacility`.
 - ☐ LDAP/AD: Gruppen/Rollen für meldeberechtigte Ärzte.
+- ☐ **KIM (Phase 6b):** Welche eigene KIM-Adresse nutzt der Meldeassistent (Hygiene? eigene Adresse „Meldungen“)? Und eine **zweite eigene KIM-Adresse** als Testempfänger.
+- ☐ KIM-Clientmodul: Hersteller, Hostname und Port (SMTP), TLS-Art (implizit/STARTTLS), **CA-Zertifikat** des Clientmoduls (`KIM_CA_DATEI`),
+  **Format des SMTP-Benutzernamens** (je Hersteller, oft KIM-Adresse plus Mandant/Clientsystem/Arbeitsplatz), Passwort des Postfachs als Datei auf der VM.
+  Darf die VM das Clientmodul erreichen (Firewall)? Ist die Anwendung im Infomodell des Konnektors als Clientsystem eingetragen?
+- ☐ Erster Test auf der Klinik-VM: `python -m meldeassistent.sachsen.kim --verbindung`, danach `--testnachricht` an die zweite eigene Adresse – **nur nach Freigabe durch den Auftraggeber**.
 
 ## 4. An das Gesundheitsamt / Hygiene
 - ☐ **Norovirus-Häufung (§ 6 Abs. 3):** Ist sie in Sachsen vom Gesundheitsamt anders geregelt (Formular, Telefon, Portal)? Die Landesverordnung enthält Norovirus nicht.
@@ -69,8 +74,9 @@ Stand: 07.12.2026 · Erledigt = ☑, offen = ☐.
 - ☐ **Tod bei Infektionskrankheit** (§ 1 Abs. 2): Gilt dies auch bei MRGN-Kolonisation, an der der Patient nicht verstarb? (Wortlaut: „Tod *infolge*“.) Fachliche Auslegung durch Hygiene.
 - ☐ **Herpes zoster, Influenza u. a.:** Werden Sachsen-Fälle mit DEMIS-Kategorie `vzzd` angenommen (DEMIS flaggt `vzzd` nur für `DE-ST`)?
 - ☐ **Frist** der Landesmeldung (Verordnung nennt keine; § 6 IfSG gilt als Rahmen): bestätigen.
-- ☐ Gewünschtes Format/Weg der Landesmeldung (KIM-Adresse? Fax? Portal?). **Stand Phase 6:** PDF auf dem Landesformular + JSON-Datensatz zum Herunterladen, optional Übergabeordner.
-  Wird der JSON-Datensatz (Schema `docs/landesmeldung-sachsen.schema.json`) vom Gesundheitsamt genutzt, oder reicht das PDF?
+- ☐ **KIM-Adresse des Gesundheitsamts** für Meldungen nach SächsIfSMeldeVO (Anfrage durch den Auftraggeber gestellt). Gibt es eine vorgegebene **Dienstkennung** oder einen Betreff?
+  Falls kein KIM: welcher Ende-zu-Ende-verschlüsselte Weg (S/MIME, PGP)? **Stand Phase 6b:** KIM-Versand programmiert; Fax bewusst nicht (nicht DSGVO-konform, nur manuell).
+  Wird der JSON-Datensatz (Schema `docs/landesmeldung-sachsen.schema.json`) zusätzlich gewünscht (`KIM_MIT_DATENSATZ=1`), oder reicht das PDF?
 - ☐ **Anschrift des zuständigen Gesundheitsamts** für das Empfängerfeld (`SACHSEN_GESUNDHEITSAMT`) und eine Faxnummer bzw. ein sicherer Übermittlungsweg.
 - ☐ **Unterschrift:** Das PDF trägt Datum und Namen der meldenden Ärztin/des meldenden Arztes, aber keine Unterschrift. Reicht das, oder muss ausgedruckt und unterschrieben werden?
 - ☐ **Häufungen (§ 6 Abs. 3):** Die Arbeitsliste zeigt „Klärung nötig“, wenn auf einer Station mehrere Gastroenteritis-Fälle (A02–A09, ohne die eigenen Regeln) zusammenkommen.

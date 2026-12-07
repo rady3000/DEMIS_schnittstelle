@@ -220,10 +220,20 @@ Sächsische Meldetatbestände (SächsIfSMeldeVO § 1) gehen **nicht** über DEMI
 - **Regelwerk** `config/regelwerk.yaml`: je Regel ICD-Anfänge, Meldepflicht V/E/T, Weg (`demis`/`sachsen`/`klaerung`), DEMIS-Kürzel, Rechtsgrundlage, optional Bedingung
   (`schwerer_verlauf`, `haeufung`) mit `sonst`-Zweig. Die erste passende Regel je Diagnose gilt. Ändern nur durch die Hygiene, danach `--pruefen` und Tests.
 - **Ablauf:** Arbeitsliste (eine Zeile je Meldung) → Landesformular (vorbelegt, Herkunft markiert) → Vorschau (+ Entwurfs-PDF) → Freigabe → PDF und JSON einmalig herunterladen
-  bzw. Übergabeordner. Es wird nichts automatisch an das Gesundheitsamt gesendet.
+  bzw. Übergabeordner, oder (Phase 6b, `KIM_VERSAND=1`) Versand per KIM nach ausdrücklicher Freigabe.
 - **PDF:** Textebene über die Vorlage `vorlagen/LUA-HM-Arzt-Meldebogen.pdf` (nicht ausfüllbar). Ändert die LUA das Formular, schlägt die Prüfsumme an und die Positionen in
   `sachsen/pdf.py` müssen neu vermessen werden. Zu lange Texte: gekürzt mit „(s. Beiblatt)“, vollständig auf Seite 3.
 - **Datensatz:** JSON, versioniert; Empfänger ignorieren unbekannte Felder; Umbenennungen erhöhen die Version.
+
+### KIM-Versand der Landesmeldung (Stand Phase 6b, 07.12.2026)
+- **Weg:** Meldeassistent → SMTP (TLS, Zertifikat geprüft) → **KIM-Clientmodul** der Klinik (signiert/verschlüsselt mit der SMC-B) → KIM-Fachdienst → Postfach des Gesundheitsamts.
+  Der Meldeassistent hält keine KIM-Schlüssel. KIM erreicht nur KIM-Adressen. **Fax wird nicht eingebaut** (laut Gesundheitsamt nicht DSGVO-konform; bleibt manueller Notweg).
+- **Kein KIM beim Gesundheitsamt?** Dann ist ein anderer Ende-zu-Ende-verschlüsselter Weg nötig (S/MIME oder PGP, DSK-Orientierungshilfe); nur Transportverschlüsselung (TLS) reicht
+  für Gesundheitsdaten voraussichtlich nicht. Wird erst nach Antwort des Gesundheitsamts gebaut (eigener Übermittler).
+- **Nachricht:** Betreff „[TEST – ]Meldung nach SächsIfSMeldeVO – Vorgang <id>“, kurzer Text ohne Patientendaten, Anhang `Landesmeldung-<id>.pdf` (optional `.json`).
+- **Ausgänge:** angenommen (250 nach DATA) → `gesendet`; Fehler vor/bei DATA → „nicht gesendet“, Entwurf bleibt; Abbruch nach dem Abschicken → „unklar“, erneutes Senden nur mit Bestätigung.
+- **Erster echter Test** nur auf der Klinik-VM (das Clientmodul ist aus der Cloud nicht erreichbar), erst `--verbindung`, dann eine TEST-Nachricht an eine **eigene** zweite KIM-Adresse
+  (z. B. Hygiene), nicht an das Gesundheitsamt. Vor jedem ersten echten Versand Rückfrage an den Auftraggeber.
 
 ## 9. Quellen (am 28.10.2026 gelesen)
 - RKI-Vorabveröffentlichung: `https://robert-koch-institut.github.io/DEMIS_FHIR-Profile_Vorabveroeffentlichung/` (Repository per `git clone` gelesen, Stand 20.04.2026)
@@ -240,7 +250,7 @@ Sächsische Meldetatbestände (SächsIfSMeldeVO § 1) gehen **nicht** über DEMI
 Phase 0 Recherche/Plan → 1 Schein-KIS → 2 KIS-Adapter → 3 Mapping+Validator → 4 Oberfläche →
 5 DEMIS-Test (Stopp: Zertifikat) → 6 Sachsen-Weg → 7 Übergabe.
 
-Stand 07.12.2026: Phasen 0–4 und 6 abgeschlossen; Phase 5 programmiert und gegen einen Nachbau getestet, wartet auf das Testzertifikat. Nächste Phase: 7 (Übergabe).
+Stand 07.12.2026: Phasen 0–4 und 6 abgeschlossen; Phase 5 programmiert und gegen einen Nachbau getestet, wartet auf das Testzertifikat; Phase 6b (KIM-Versand) programmiert und gegen einen Nachbau getestet, wartet auf KIM-Zugangsdaten der Klinik und die Antwort des Gesundheitsamts. Nächste Phase: 7 (Übergabe).
 
 ## 11. Risiken
 - DEMIS-Profile und Endpunkte ändern sich (strikte Profilierung, neue API-Pfade) → Version als Konfiguration, `WARTUNG.md`.

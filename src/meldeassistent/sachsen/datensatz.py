@@ -22,10 +22,11 @@ VERSION = 1
 SCHEMA_DATEI = Path(__file__).resolve().parents[3] / "docs" / "landesmeldung-sachsen.schema.json"
 
 
-def erzeuge_datensatz(m: Landesmeldung, vorgang: str, erstellt: datetime) -> dict:
+def erzeuge_datensatz(m: Landesmeldung, vorgang: str, erstellt: datetime, test: bool = False) -> dict:
     return {
         "format": FORMAT,
         "version": VERSION,
+        "test": test,
         "formular": FORMULAR_STAND,
         "vorgang": vorgang,
         "erstellt": erstellt.isoformat(timespec="seconds"),
@@ -61,6 +62,7 @@ def json_schema() -> dict:
         "properties": {
             "format": {"const": FORMAT},
             "version": {"const": VERSION},
+            "test": {"type": "boolean", "description": "true: Testmeldung mit erfundenen Daten, keine echte Meldung"},
             "formular": {"type": "string"},
             "vorgang": {"type": "string", "description": "Vorgangsnummer (wie im Audit-Log)"},
             "erstellt": {"type": "string", "format": "date-time"},

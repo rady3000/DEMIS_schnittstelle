@@ -243,7 +243,8 @@ class LandesEntwurf:
     geaendert: set[str] = field(default_factory=set)  # von der Ärztin/vom Arzt geänderte Felder
     geoeffnet: float = field(default_factory=time.monotonic)
     zuletzt: float = field(default_factory=time.monotonic)
-    im_versand: bool = False  # für die gemeinsame Aufräumlogik; Landesmeldungen werden nicht gesendet
+    im_versand: bool = False  # verhindert doppeltes Erstellen/Senden (Doppelklick, zweiter Tab)
+    versand_unklar: bool = False  # KIM-Verbindung brach beim Senden ab: erneutes Senden nur mit Bestätigung
 
     def dauer_s(self) -> int:
         return int(time.monotonic() - self.geoeffnet)

@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block titel %}KIM-Versand – DEMIS-Meldeassistent{% endblock %}
+{% block inhalt %}
+<section class="karte">
+  {% if art == "unklar" %}
+  <h1>KIM-Versand unklar</h1>
+  <p class="meldung fehler" role="alert">{{ text or "Beim letzten Versuch brach die Verbindung während des Sendens ab. Ob die Nachricht beim Gesundheitsamt ankommt, ist unklar." }}</p>
+  <p>Ein erneutes Senden kann eine <strong>doppelte Meldung</strong> beim Gesundheitsamt erzeugen. Bitte zuerst klären, ob die Nachricht angekommen ist
+    (IT: Postausgang des KIM-Clientmoduls prüfen, oder Rückfrage beim Gesundheitsamt mit der Vorgangsnummer).</p>
+  <form method="post" action="/fall/{{ token }}/sachsen/freigeben">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="trotz_unklar" value="ja">
+    <button type="submit" class="knopf sekundaer">Geklärt: Nachricht ist nicht angekommen – erneut senden</button>
+  </form>
+  {% else %}
+  <h1>Meldung nicht gesendet</h1>
+  <p class="meldung fehler" role="alert">{{ text }}</p>
+  <p>Die Meldung hat das Gesundheitsamt <strong>nicht erreicht</strong>{% if ziel %} ({{ ziel }}){% endif %}. Ihre Angaben bleiben erhalten; Sie können später erneut freigeben.</p>
+  <p><a class="knopf" href="/fall/{{ token }}/sachsen/vorschau">Zur Vorschau</a></p>
+  {% endif %}
+  <p><a class="knopf sekundaer" href="/">Zur Arbeitsliste</a></p>
+</section>
+{% endblock %}

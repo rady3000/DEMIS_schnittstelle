@@ -241,7 +241,7 @@ def test_fremder_oder_unbekannter_token_fuehrt_zur_liste(client):
 
 def test_gesundheit_ohne_patientendaten(client):
     daten = client.get("/gesundheit").json()
-    assert set(daten) == {"kis", "validator", "testbetrieb", "demis_versand"} and "FHIR 4.0" in daten["kis"]
+    assert set(daten) == {"kis", "validator", "testbetrieb", "demis_versand", "landesmeldung"} and "FHIR 4.0" in daten["kis"]
     assert daten["demis_versand"] == "aus"
 
 

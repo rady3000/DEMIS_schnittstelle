@@ -13,7 +13,8 @@ from pathlib import Path
 
 # demis_id: von DEMIS vergebene Kennung des Meldevorgangs (zufällige UUID, kein Patientenbezug); nötig, um eine
 # Meldung bei Rückfragen des Gesundheitsamts oder der DEMIS-Geschäftsstelle wiederzufinden.
-ERLAUBT = {"zeit", "vorgang", "benutzer", "meldeweg", "status", "dauer_s", "demis_id"}
+# nachricht_id: Message-ID der KIM-Nachricht (zufällig erzeugt, kein Patientenbezug), für Rückfragen zur Zustellung.
+ERLAUBT = {"zeit", "vorgang", "benutzer", "meldeweg", "status", "dauer_s", "demis_id", "nachricht_id"}
 
 
 class Audit:
@@ -24,13 +25,16 @@ class Audit:
             pfad.parent.mkdir(parents=True, exist_ok=True)
 
     def schreibe(
-        self, vorgang: str, benutzer: str, meldeweg: str, status: str, jetzt: datetime, dauer_s: int | None = None, demis_id: str | None = None
+        self, vorgang: str, benutzer: str, meldeweg: str, status: str, jetzt: datetime, dauer_s: int | None = None, demis_id: str | None = None,
+        nachricht_id: str | None = None,
     ) -> dict:
         eintrag = {"zeit": jetzt.isoformat(timespec="seconds"), "vorgang": vorgang, "benutzer": benutzer, "meldeweg": meldeweg, "status": status}
         if dauer_s is not None:
             eintrag["dauer_s"] = dauer_s
         if demis_id is not None:
             eintrag["demis_id"] = demis_id
+        if nachricht_id is not None:
+            eintrag["nachricht_id"] = nachricht_id
         assert set(eintrag) <= ERLAUBT
         if self.pfad:
             with self._sperre, self.pfad.open("a", encoding="utf-8") as datei:

@@ -277,6 +277,17 @@ def _wasserzeichen(c: Canvas, breite: float, hoehe: float) -> None:
     c.restoreState()
 
 
+TESTKOPF = "TESTMELDUNG – ausschließlich erfundene Testdaten – keine echte Meldung, bitte nicht bearbeiten"
+
+
+def _testkopf(c: Canvas, breite: float, hoehe: float) -> None:
+    c.saveState()
+    c.setFillColor(Color(0.8, 0.05, 0.05))
+    c.setFont(FETT, 9)
+    c.drawCentredString(breite / 2, hoehe - 14, _zeichen(TESTKOPF))
+    c.restoreState()
+
+
 def _beiblatt(m: Landesmeldung, eintraege: list[tuple[str, str]], breite: float, hoehe: float, vorgang: str, entwurf: bool) -> bytes:
     puffer = io.BytesIO()
     c = Canvas(puffer, pagesize=(breite, hoehe), pageCompression=1)
@@ -330,8 +341,11 @@ def pruefe_vorlage(pfad: Path = VORLAGE) -> PdfReader:
     return PdfReader(io.BytesIO(inhalt))
 
 
-def erzeuge_pdf(m: Landesmeldung, vorgang: str, entwurf: bool = False, vorlage: Path = VORLAGE) -> bytes:
-    """Das ausgefüllte Formular (2 Seiten wie die Vorlage, bei Bedarf mit Beiblatt)."""
+def erzeuge_pdf(m: Landesmeldung, vorgang: str, entwurf: bool = False, vorlage: Path = VORLAGE, test: bool = False) -> bytes:
+    """Das ausgefüllte Formular (2 Seiten wie die Vorlage, bei Bedarf mit Beiblatt).
+
+    ``test``: Testbetrieb. Jede Seite trägt oben in Rot „TESTMELDUNG“, damit ein Empfänger sie nie für echt hält.
+    """
     schreiber = PdfWriter(clone_from=pruefe_vorlage(vorlage))
     seite1, seite2 = schreiber.pages[0], schreiber.pages[1]
     breite, hoehe = float(seite1.mediabox.width), float(seite1.mediabox.height)
@@ -347,9 +361,18 @@ def erzeuge_pdf(m: Landesmeldung, vorgang: str, entwurf: bool = False, vorlage: 
     if beiblatt:
         for seite in PdfReader(io.BytesIO(_beiblatt(m, beiblatt, breite, hoehe, vorgang, entwurf))).pages:
             schreiber.add_page(seite)
+    if test:
+        puffer = io.BytesIO()
+        c = Canvas(puffer, pagesize=(breite, hoehe))
+        _testkopf(c, breite, hoehe)
+        c.showPage()
+        c.save()
+        kopf = PdfReader(io.BytesIO(puffer.getvalue())).pages[0]
+        for seite in schreiber.pages:
+            seite.merge_page(kopf)
     # Metadaten ohne Patientenbezug (die der Vorlage werden ersetzt)
     schreiber.metadata = None
-    schreiber.add_metadata({"/Title": "Arzt-Meldeformular Sachsen" + (" (ENTWURF)" if entwurf else ""), "/Producer": "Meldeassistent", "/Creator": "Meldeassistent"})
+    schreiber.add_metadata({"/Title": ("TEST – " if test else "") + "Arzt-Meldeformular Sachsen" + (" (ENTWURF)" if entwurf else ""), "/Producer": "Meldeassistent", "/Creator": "Meldeassistent"})
     ausgabe = io.BytesIO()
     schreiber.write(ausgabe)
     return ausgabe.getvalue()

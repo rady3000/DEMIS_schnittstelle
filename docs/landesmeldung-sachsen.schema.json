@@ -18,6 +18,10 @@
     "version": {
       "const": 1
     },
+    "test": {
+      "type": "boolean",
+      "description": "true: Testmeldung mit erfundenen Daten, keine echte Meldung"
+    },
     "formular": {
       "type": "string"
     },

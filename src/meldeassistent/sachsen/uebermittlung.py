@@ -5,7 +5,8 @@
   mit dem Gesundheitsamt).
 - ``Ablageordner`` (``SACHSEN_ABLAGE=/pfad``): zusätzlich Ablage in einem Ordner, den z. B. die Poststelle
   oder ein späterer KIM-Versand abholt. Dateinamen enthalten nur die Vorgangsnummer, keine Patientendaten.
-- KIM (Kommunikation im Medizinwesen) folgt, sobald die Gesundheitsämter Adressen dafür nennen.
+- ``KimUebermittler`` (``KIM_VERSAND=1``, siehe ``kim.py``): Versand an die KIM-Adresse des Gesundheitsamts über das
+  KIM-Clientmodul der Klinik; PDF und Datensatz stehen zusätzlich zum Herunterladen bereit.
 """
 
 from __future__ import annotations
@@ -17,7 +18,9 @@ from typing import Protocol
 
 
 class UebermittlungFehler(Exception):
-    pass
+    """Übermittlung fehlgeschlagen. ``unklar``: Abbruch nach dem Abschicken, Zustellung ungewiss (nicht automatisch wiederholen)."""
+
+    unklar = False
 
 
 @dataclass(frozen=True)
@@ -35,22 +38,31 @@ class Paket:
 class Ergebnis:
     beschreibung: str  # verständlich, für die Bestätigungsseite
     abgelegt: bool = False
+    gesendet: bool = False  # an das Gesundheitsamt versendet (KIM)
+    nachricht_id: str | None = None  # Kennung der Nachricht ohne Patientenbezug (Audit-Log)
 
 
 class Uebermittler(Protocol):
     beschreibung: str
+    sendet: bool  # True: „Freigeben“ versendet an das Gesundheitsamt
+    ziel: str | None  # Empfänger, sichtbar vor der Freigabe
 
     def uebermittle(self, paket: Paket) -> Ergebnis: ...
 
 
 class Herunterladen:
     beschreibung = "Herunterladen (PDF ausdrucken oder faxen bzw. auf dem vereinbarten sicheren Weg senden)"
+    sendet = False
+    ziel = None
 
     def uebermittle(self, paket: Paket) -> Ergebnis:
         return Ergebnis("PDF und Datensatz stehen zum Herunterladen bereit. Bitte an das Gesundheitsamt übermitteln.")
 
 
 class Ablageordner:
+    sendet = False
+    ziel = None
+
     def __init__(self, ordner: Path):
         self.ordner = ordner
         self.beschreibung = "Ablage im Übergabeordner (und Herunterladen)"
@@ -76,8 +88,15 @@ class Ablageordner:
         return Ergebnis("PDF und Datensatz liegen im Übergabeordner und stehen zusätzlich zum Herunterladen bereit.", abgelegt=True)
 
 
-def erzeuge_uebermittler(umgebung: dict[str, str] | None = None) -> Uebermittler:
+def erzeuge_uebermittler(
+    umgebung: dict[str, str] | None = None, testbetrieb: bool = True, einrichtung: str = "", telefon: str = "",
+) -> Uebermittler:
+    """KIM (``KIM_VERSAND=1``), sonst Ablageordner (``SACHSEN_ABLAGE``), sonst Herunterladen."""
     env = os.environ if umgebung is None else umgebung
+    if env.get("KIM_VERSAND") == "1":
+        from .kim import KimKonfig, KimUebermittler
+
+        return KimUebermittler(KimKonfig.aus_umgebung(env, testbetrieb), einrichtung, telefon)
     ordner = env.get("SACHSEN_ABLAGE")
     if ordner:
         pfad = Path(ordner)

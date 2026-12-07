@@ -73,11 +73,16 @@ def main() -> int:
             return 2
 
     try:
-        uebermittler = erzeuge_uebermittler()
+        uebermittler = erzeuge_uebermittler(
+            testbetrieb=testbetrieb, einrichtung=KONFIG.einrichtung.name, telefon=KONFIG.einrichtung.telefon or ""
+        )
     except UebermittlungFehler as fehler:
         print(f"Landesmeldung Sachsen kann nicht eingerichtet werden: {fehler}", file=sys.stderr)
         return 2
     print(f"Landesmeldung Sachsen: {uebermittler.beschreibung}")
+    if uebermittler.sendet:
+        print(f"KIM-Versand ist EIN: 'Freigeben' der Landesmeldung sendet an {uebermittler.ziel}"
+              + (" (als TEST gekennzeichnet)." if testbetrieb else "."))
     gesundheitsamt = gesundheitsamt_aus_umgebung()
     if not gesundheitsamt:
         print("Hinweis: SACHSEN_GESUNDHEITSAMT ist nicht gesetzt. Das Empfängerfeld im Landesformular bleibt leer.")

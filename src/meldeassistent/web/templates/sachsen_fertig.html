@@ -2,7 +2,7 @@
 {% block titel %}Landesmeldung erstellt – DEMIS-Meldeassistent{% endblock %}
 {% block inhalt %}
 <section class="karte">
-  <h1>Landesmeldung erstellt</h1>
+  <h1>{% if ergebnis.gesendet %}Landesmeldung per KIM gesendet{% else %}Landesmeldung erstellt{% endif %}</h1>
   <p class="meldung ok" role="status">{{ ergebnis.beschreibung }}</p>
   <p>
     <a class="knopf" href="/datei/{{ pdf_id }}">Formular (PDF) herunterladen</a>
@@ -12,8 +12,9 @@
     Meldeassistenten nicht gespeichert{% if ergebnis.abgelegt %} (außer im Übergabeordner){% endif %}. Bitte nicht unverschlüsselt per E-Mail versenden.</p>
   <h2>Nächste Schritte</h2>
   <ol>
-    {% if not ergebnis.abgelegt %}<li>Formular an das Gesundheitsamt übermitteln{% if m.gesundheitsamt %} ({{ m.gesundheitsamt[0] }}){% endif %}: per Fax oder auf dem mit dem Gesundheitsamt vereinbarten sicheren Weg.</li>{% endif %}
-    <li>Das ausgedruckte Formular unterschreiben, falls das Gesundheitsamt eine Unterschrift verlangt.</li>
+    {% if ergebnis.gesendet %}<li>Nichts weiter zu senden: Die Meldung ist über KIM unterwegs. Die Dateien oben sind nur für Ihre Unterlagen.</li>
+    {% elif not ergebnis.abgelegt %}<li>Formular an das Gesundheitsamt übermitteln{% if m.gesundheitsamt %} ({{ m.gesundheitsamt[0] }}){% endif %}: per Fax oder auf dem mit dem Gesundheitsamt vereinbarten sicheren Weg.</li>{% endif %}
+    {% if not ergebnis.gesendet %}<li>Das ausgedruckte Formular unterschreiben, falls das Gesundheitsamt eine Unterschrift verlangt.</li>{% endif %}
     <li>Die Meldung im KIS dokumentieren (Datum, Vorgangs-ID).</li>
   </ol>
   <p>Bearbeitungszeit: <strong>{{ dauer // 60 }}:{{ '%02d' % (dauer % 60) }} Minuten</strong>.</p>

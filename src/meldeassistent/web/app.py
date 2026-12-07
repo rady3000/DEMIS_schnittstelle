@@ -158,6 +158,7 @@ def erzeuge_app(
 ) -> FastAPI:
     zustand = Zustand(kis, validator, pakete, audit, einstellungen, uhr, demis, uebermittler)
     versand_ziel = demis.konfig.beschreibung if demis else None
+    kim_ziel = zustand.uebermittler.ziel if zustand.uebermittler.sendet else None
     app = FastAPI(title="DEMIS-Meldeassistent", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.zustand = zustand
     vorlagen = Jinja2Templates(directory=str(HIER / "templates"))
@@ -191,7 +192,10 @@ def erzeuge_app(
     def seite(request: Request, name: str, sitzung: Sitzung, sid: str, status: int = 200, **kontext) -> Response:
         antwort = vorlagen.TemplateResponse(
             request, name,
-            {"csrf": sitzung.csrf, "benutzer": sitzung.benutzer, "testbetrieb": einstellungen.testbetrieb, "versand_ziel": versand_ziel, **kontext},
+            {
+                "csrf": sitzung.csrf, "benutzer": sitzung.benutzer, "testbetrieb": einstellungen.testbetrieb, "versand_ziel": versand_ziel,
+                "kim_ziel": kim_ziel, **kontext,
+            },
             status_code=status,
         )
         return setze_cookie(antwort, sid)
@@ -610,14 +614,14 @@ def erzeuge_app(
         if entwurf is None:
             return weiterleitung(request, "/", sid)
         try:
-            pdf = erzeuge_pdf(entwurf.meldung, entwurf.vorgang, entwurf=True)
+            pdf = erzeuge_pdf(entwurf.meldung, entwurf.vorgang, entwurf=True, test=einstellungen.testbetrieb)
         except VorlageFehlt as fehler:
             return fehlerseite(request, sitzung, sid, str(fehler), 503)
         antwort = Response(pdf, media_type="application/pdf", headers={"Content-Disposition": 'inline; filename="Entwurf-Landesmeldung.pdf"'})
         return setze_cookie(antwort, sid)
 
     @app.post("/fall/{token}/sachsen/freigeben", response_class=HTMLResponse)
-    def landes_freigeben(request: Request, token: str, csrf: str = Form("")):
+    def landes_freigeben(request: Request, token: str, csrf: str = Form(""), trotz_unklar: str = Form("")):
         sid, sitzung, umleitung = geschuetzt(request)
         if umleitung:
             return umleitung
@@ -627,30 +631,58 @@ def erzeuge_app(
         if ref is None or ref.bewertung.weg is not Meldeweg.SACHSEN:
             return weiterleitung(request, "/", sid)
         k = schluessel(sitzung, ref)
-        with zustand.versand_sperre:  # Doppelklick: nur die erste Freigabe erzeugt eine Meldung
+        u = zustand.uebermittler
+        with zustand.versand_sperre:  # Doppelklick/zweiter Tab: nur die erste Freigabe erzeugt bzw. sendet eine Meldung
             entwurf = zustand.landesentwuerfe.get(k)
-            if entwurf is None or entwurf.im_versand:
+            if entwurf is None:
                 return weiterleitung(request, "/", sid)
+            if entwurf.im_versand:
+                return fehlerseite(request, sitzung, sid, "Diese Meldung wird gerade erstellt bzw. gesendet. Bitte nicht doppelt freigeben.", 409)
             fehler = [p for p in pruefe_landesmeldung(entwurf.meldung, zustand.uhr().date()) if p.art == "fehler"]
             if fehler or entwurf.ungueltig:
                 return weiterleitung(request, f"/fall/{token}", sid)
+            if entwurf.versand_unklar and trotz_unklar != "ja":
+                return seite(request, "sachsen_versand_fehler.html", sitzung, sid, 409, token=token, art="unklar", text=None, ziel=u.ziel)
             entwurf.im_versand = True
+        test = einstellungen.testbetrieb
+        dauer = entwurf.dauer_s()
         try:
             jetzt = zustand.uhr()
             meldung = entwurf.meldung.model_copy(update={"datum": jetzt.date()})
             paket = Paket(
-                entwurf.vorgang, erzeuge_pdf(meldung, entwurf.vorgang), als_json(erzeuge_datensatz(meldung, entwurf.vorgang, jetzt)),
+                entwurf.vorgang, erzeuge_pdf(meldung, entwurf.vorgang, test=test),
+                als_json(erzeuge_datensatz(meldung, entwurf.vorgang, jetzt, test=test)),
             )
-            ergebnis = zustand.uebermittler.uebermittle(paket)
-        except (VorlageFehlt, UebermittlungFehler) as fehler:
+            if u.sendet:
+                zustand.audit.schreibe(entwurf.vorgang, sitzung.benutzer, "sachsen", "versand_gestartet", zustand.uhr(), dauer)
+            ergebnis = u.uebermittle(paket)
+        except VorlageFehlt as fehler:
             entwurf.im_versand = False
             zustand.audit.schreibe(entwurf.vorgang, sitzung.benutzer, "sachsen", "erstellung_fehlgeschlagen", zustand.uhr())
             return fehlerseite(request, sitzung, sid, f"{fehler} Die Meldung wurde nicht erstellt; der Entwurf bleibt erhalten.", 503)
-        dauer = entwurf.dauer_s()
+        except UebermittlungFehler as fehler:
+            entwurf.im_versand = False
+            if not u.sendet:
+                zustand.audit.schreibe(entwurf.vorgang, sitzung.benutzer, "sachsen", "erstellung_fehlgeschlagen", zustand.uhr())
+                return fehlerseite(request, sitzung, sid, f"{fehler} Die Meldung wurde nicht erstellt; der Entwurf bleibt erhalten.", 503)
+            if fehler.unklar:
+                entwurf.versand_unklar = True
+            status = "versand_unklar" if fehler.unklar else "versand_fehlgeschlagen"
+            zustand.audit.schreibe(entwurf.vorgang, sitzung.benutzer, "sachsen", status, zustand.uhr())
+            return seite(
+                request, "sachsen_versand_fehler.html", sitzung, sid, 502, token=token, art="unklar" if fehler.unklar else "nicht_gesendet",
+                text=str(fehler), ziel=u.ziel,
+            )
+        except Exception:
+            # Unerwarteter Fehler: Entwurf nicht blockieren. Bei sendendem Weg vorsichtshalber als unklar behandeln.
+            entwurf.im_versand = False
+            if u.sendet:
+                entwurf.versand_unklar = True
+                zustand.audit.schreibe(entwurf.vorgang, sitzung.benutzer, "sachsen", "versand_unklar", zustand.uhr())
+            raise
         zustand.landesentwuerfe.pop(k, None)
-        zustand.audit.schreibe(
-            entwurf.vorgang, sitzung.benutzer, "sachsen", "erstellt_abgelegt" if ergebnis.abgelegt else "erstellt", zustand.uhr(), dauer,
-        )
+        status = "gesendet" if ergebnis.gesendet else ("erstellt_abgelegt" if ergebnis.abgelegt else "erstellt")
+        zustand.audit.schreibe(entwurf.vorgang, sitzung.benutzer, "sachsen", status, zustand.uhr(), dauer, nachricht_id=ergebnis.nachricht_id)
         pdf_id = datei_anbieten(sitzung.benutzer, paket.pdf, "application/pdf", f"{paket.dateiname}.pdf")
         json_id = datei_anbieten(sitzung.benutzer, paket.datensatz, "application/json", f"{paket.dateiname}.json")
         return seite(
@@ -666,6 +698,8 @@ def erzeuge_app(
         except KisFehler as fehler:
             kis = f"FEHLER: {fehler}"
         pruefer = "nicht eingerichtet" if zustand.validator is None else ("bereit" if zustand.validator.ist_bereit() else "FEHLER: nicht erreichbar")
-        return JSONResponse({"kis": kis, "validator": pruefer, "testbetrieb": einstellungen.testbetrieb, "demis_versand": versand_ziel or "aus"})
+        return JSONResponse({"kis": kis, "validator": pruefer, "testbetrieb": einstellungen.testbetrieb, "demis_versand": versand_ziel or "aus",
+            "landesmeldung": zustand.uebermittler.beschreibung,
+        })
 
     return app

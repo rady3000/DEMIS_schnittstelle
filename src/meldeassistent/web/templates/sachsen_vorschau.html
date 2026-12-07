@@ -60,9 +60,13 @@
   <p><a href="/fall/{{ token }}/sachsen/entwurf.pdf">Formular als PDF ansehen (Entwurf mit Wasserzeichen)</a></p>
   <form method="post" action="/fall/{{ token }}/sachsen/freigeben">
     <input type="hidden" name="csrf" value="{{ csrf }}">
-    <button type="submit" class="knopf gross">Freigeben und Meldung erstellen</button>
+    <button type="submit" class="knopf gross">{% if kim_ziel %}Freigeben und per KIM senden{% else %}Freigeben und Meldung erstellen{% endif %}</button>
     <a class="knopf sekundaer" href="/fall/{{ token }}">Zurück und ändern</a>
   </form>
+  {% if kim_ziel %}
+  <p class="klein">„Freigeben und per KIM senden“ übermittelt die Meldung an: <strong>{{ kim_ziel }}</strong>{% if testbetrieb %} (als TEST gekennzeichnet){% endif %}.</p>
+  {% else %}
   <p class="klein">Übermittlung: {{ uebermittlung }}. Es wird nichts automatisch an das Gesundheitsamt gesendet.</p>
+  {% endif %}
 </section>
 {% endblock %}

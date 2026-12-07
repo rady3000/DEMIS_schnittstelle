@@ -2,6 +2,20 @@
 
 ## [Unveröffentlicht]
 
+### Phase 6b – KIM-Versand der Landesmeldung (programmiert, wartet auf KIM-Zugang der Klinik, 07.12.2026)
+- **KIM-Übermittler** (`meldeassistent.sachsen.kim`): „Freigeben und per KIM senden“ übergibt die Landesmeldung (PDF, optional JSON) per SMTP an das KIM-Clientmodul der Klinik;
+  das Clientmodul signiert und verschlüsselt Ende-zu-Ende. Nur KIM-Adressen (`…kim.telematik`) als Absender und Empfänger; Empfänger fest aus der Konfiguration und vor der Freigabe sichtbar.
+- Schutzregeln wie beim DEMIS-Versand: aus, bis `KIM_VERSAND=1`; TLS zum Clientmodul mit Zertifikatsprüfung (`KIM_CA_DATEI`), ohne TLS nur zu localhost; Passwort nur aus Datei/Umgebung,
+  nie in `repr`, Fehlermeldungen oder Protokoll. Kein automatisches Wiederholen; Abbruch während/nach dem Abschicken = **„Versand unklar“**, erneutes Senden nur nach Bestätigung
+  (gleiche Vorgangsnummer, damit das Gesundheitsamt Dubletten erkennt). Sperre gegen Doppelklick.
+- **TEST-Kennzeichnung** im Testbetrieb: Betreff „TEST – …“, Hinweis im Text, roter Kopf „TESTMELDUNG“ auf jeder PDF-Seite, Feld `test` im Datensatz.
+  Betreff und Dateinamen enthalten nur die Vorgangsnummer, keine Patientendaten.
+- Oberfläche: Knopf und Ziel in der Vorschau, Testband nennt das KIM-Ziel, Ergebnisseite „per KIM gesendet“ (PDF/JSON weiter als Kopie), eigene Seite für „nicht gesendet“ und „unklar“.
+  Audit: `versand_gestartet`, `gesendet` (mit `nachricht_id` = Message-ID), `versand_fehlgeschlagen`, `versand_unklar` – ohne Empfängeradresse und ohne Patientendaten.
+- Kommandozeile für die IT: `python -m meldeassistent.sachsen.kim --verbindung` (Anmeldung und Empfänger prüfen, sendet nichts), `--testnachricht` (nur Testbetrieb, erfundene Daten).
+- Behoben beim Testen: eine Ablehnung des Servers *nach* der Nachricht (z. B. 554) wurde von `smtplib` nicht als Fehler gemeldet; wird jetzt geprüft.
+- Tests: 36 neue gegen einen nachgebauten Clientmodul-Server (Fehlerfälle, implizites TLS, STARTTLS, unbekanntes Zertifikat, Oberfläche); gesamt 466. Version 0.7.0.
+
 ### Phase 6 – Landesmeldung Sachsen (abgeschlossen, 07.12.2026)
 - **Regelwerk als Datei** (`config/regelwerk.yaml`, 65 Regeln), pflegbar durch die Krankenhaushygiene: alle ärztlichen DEMIS-Meldetatbestände (§ 6 IfSG) mit Kürzel, die 23 Krankheiten
   der SächsIfSMeldeVO § 1 Abs. 1 mit den Spalten V/E/T des Landesformulars, Tod an sonstiger Infektion (§ 1 Abs. 2, außer AIDS), Häufungen (§ 6 Abs. 3) als „Klärung“.
