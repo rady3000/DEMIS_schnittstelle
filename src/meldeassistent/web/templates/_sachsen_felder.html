@@ -1,0 +1,69 @@
+{# Eingabefelder der Landesmeldung. Aufruf: {% import "_sachsen_felder.html" as f with context %} #}
+{% macro marke(feld) -%}
+  {%- set st = feldstatus.get(feld) -%}{%- set q = entwurf.herkunft(feld) -%}
+  {%- if st == 'fehler' -%}<span class="marke marke-fehler">Fehler</span>
+  {%- elif q == 'kis' -%}<span class="marke marke-kis">aus KIS</span>
+  {%- elif q == 'arzt' -%}<span class="marke marke-arzt">von Ihnen</span>
+  {%- elif st == 'offen' -%}<span class="marke marke-offen">offen</span>
+  {%- endif -%}
+{%- endmacro %}
+
+{% macro klasse(feld) -%}
+  frage quelle-{{ entwurf.herkunft(feld) or 'leer' }}{% if feldstatus.get(feld) %} ist-{{ feldstatus.get(feld) }}{% endif %}
+{%- endmacro %}
+
+{% macro text(feld, zeilen=1, hilfe=None) %}
+{% set titel, laenge = L.TEXTFELDER[feld] %}
+<div id="feld-{{ feld }}" class="{{ klasse(feld) }}">
+  <label for="in-{{ feld }}">{{ titel }} {{ marke(feld) }}</label>
+  {% if zeilen > 1 %}
+  <textarea id="in-{{ feld }}" name="{{ feld }}" rows="{{ zeilen }}" maxlength="{{ laenge }}">{{ m[feld] or '' }}</textarea>
+  {% else %}
+  <input id="in-{{ feld }}" name="{{ feld }}" type="text" maxlength="{{ laenge }}" autocomplete="off" value="{{ m[feld] or '' }}">
+  {% endif %}
+  {% if hilfe %}<div class="klein">{{ hilfe }}</div>{% endif %}
+</div>
+{% endmacro %}
+
+{% macro datum(feld) %}
+<div id="feld-{{ feld }}" class="{{ klasse(feld) }}">
+  <label for="in-{{ feld }}">{{ L.DATUMSFELDER[feld] }} {{ marke(feld) }}</label>
+  <input id="in-{{ feld }}" name="{{ feld }}" type="text" inputmode="numeric" autocomplete="off" placeholder="TT.MM.JJJJ" size="12"
+         value="{{ entwurf.ungueltig[feld] if feld in entwurf.ungueltig else (m[feld]|datum) }}">
+</div>
+{% endmacro %}
+
+{% macro janein(feld) %}
+{% set wert = m[feld] %}
+<div id="feld-{{ feld }}" class="{{ klasse(feld) }}">
+  <fieldset>
+    <legend>{{ L.JANEIN[feld] }} {{ marke(feld) }}</legend>
+    <div class="optionen">
+      <label class="radio"><input type="radio" name="{{ feld }}" value="ja"{% if wert is true %} checked{% endif %}> ja</label>
+      <label class="radio"><input type="radio" name="{{ feld }}" value="nein"{% if wert is false %} checked{% endif %}> nein</label>
+      <label class="radio"><input type="radio" name="{{ feld }}" value=""{% if wert is none %} checked{% endif %}> nicht bekannt</label>
+    </div>
+  </fieldset>
+</div>
+{% endmacro %}
+
+{% macro auswahl(feld, nur=None, leer='nicht angegeben') %}
+{% set titel, optionen = L.AUSWAHL[feld] %}
+<div id="feld-{{ feld }}" class="{{ klasse(feld) }}">
+  <fieldset>
+    <legend>{{ titel }} {{ marke(feld) }}</legend>
+    <div class="optionen">
+      {% for code, name in optionen.items() if nur is none or code in nur %}
+      <label class="radio"><input type="radio" name="{{ feld }}" value="{{ code }}"{% if m[feld] == code %} checked{% endif %}> {{ name }}</label>
+      {% endfor %}
+      {% if leer %}<label class="radio"><input type="radio" name="{{ feld }}" value=""{% if m[feld] is none %} checked{% endif %}> {{ leer }}</label>{% endif %}
+    </div>
+  </fieldset>
+</div>
+{% endmacro %}
+
+{% macro ankreuz(feld) %}
+<div id="feld-{{ feld }}" class="{{ klasse(feld) }}">
+  <label class="radio"><input type="checkbox" name="{{ feld }}" value="ja"{% if m[feld] %} checked{% endif %}> {{ L.ANKREUZ[feld] }}</label>
+</div>
+{% endmacro %}

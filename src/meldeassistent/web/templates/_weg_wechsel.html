@@ -1,0 +1,13 @@
+{% if ref.bewertung.alternative %}
+{% set alt = ref.bewertung.alternative %}
+<section class="karte weg-wechsel" aria-labelledby="h-weg">
+  <h2 id="h-weg">Meldeweg prüfen</h2>
+  <p>Vorgeschlagen: <strong>{{ WEG_NAMEN[ref.bewertung.weg] }}</strong>{% if ref.bewertung.kuerzel %} ({{ ref.bewertung.kuerzel }}){% endif %}. Die Einordnung beruht auf den KIS-Daten; bitte fachlich prüfen.</p>
+  {% if ref.bewertung.hinweis or alt.hinweis %}<p class="hinweis">{{ ref.bewertung.hinweis or alt.hinweis }}</p>{% endif %}
+  <form method="post" action="/fall/{{ token }}/weg">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <button type="submit" class="knopf sekundaer">Stattdessen: {{ WEG_NAMEN[alt.weg] }}{% if alt.kuerzel %} ({{ alt.kuerzel }}){% endif %}</button>
+    <span class="klein">{{ alt.grundlage or '' }}</span>
+  </form>
+</section>
+{% endif %}

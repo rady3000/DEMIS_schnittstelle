@@ -1,16 +1,19 @@
 {% extends "base.html" %}
-{% block titel %}Kein DEMIS-Meldeweg – DEMIS-Meldeassistent{% endblock %}
+{% block titel %}Meldeweg – DEMIS-Meldeassistent{% endblock %}
 {% block inhalt %}
 <p><a href="/">← Zurück zur Arbeitsliste</a></p>
 <h1>{{ fall.patient.anzeigename }}</h1>
+{% include "_weg_wechsel.html" %}
 <section class="karte quelle-kis">
-  <h2>Meldeweg: {{ WEG_NAMEN[ref.bewertung.weg] }}</h2>
+  <h2>Meldeweg: {{ WEG_NAMEN[ref.bewertung.weg] }}{% if ref.bewertung.kuerzel %} ({{ ref.bewertung.kuerzel }}){% endif %}</h2>
   <p>{{ ref.bewertung.grund }}</p>
-  {% if ref.bewertung.weg == Meldeweg.SACHSEN %}
-  <p class="hinweis">Die Landesmeldung (Formular als PDF und Datensatz für das Gesundheitsamt) wird in der nächsten Programmversion (Phase 6) angeboten. Bis dahin bitte das Papierformular verwenden.</p>
+  {% if ref.bewertung.weg == Meldeweg.DEMIS %}
+  <p class="hinweis">Für diese Krankheit ist der Meldebogen im Meldeassistenten noch nicht umgesetzt (umgesetzt: {{ UNTERSTUETZTE_KUERZEL|join(', ') }}).
+    Bitte über das <strong>DEMIS-Meldeportal</strong> des RKI melden (Zugang über die Krankenhaushygiene bzw. IT).</p>
   {% elif ref.bewertung.weg == Meldeweg.KLAERUNG %}
   <p class="hinweis">Bitte mit der Krankenhaushygiene klären. Das Landesformular enthält eine Zeile für „zwei oder mehr nosokomiale Infektionen“.</p>
   {% endif %}
+  {% if ref.bewertung.hinweis %}<p class="klein">{{ ref.bewertung.hinweis }}</p>{% endif %}
   <dl class="daten">
     <dt>Geburtsdatum</dt><dd>{{ fall.patient.geburtsdatum|datum }}{% if fall.patient.geburtsdatum %} ({{ alter(fall.patient.geburtsdatum, heute) }} Jahre){% endif %}</dd>
     <dt>Aktuelle Station</dt><dd>{{ fall.aufenthalt.aktuelle_station or '–' }}</dd>

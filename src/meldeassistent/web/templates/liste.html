@@ -30,10 +30,12 @@
     </td>
     <td>
       <span class="marke marke-weg-{{ r.b.weg.value }}">{{ WEG_NAMEN[r.b.weg] }}{% if r.b.kuerzel %} ({{ r.b.kuerzel }}){% endif %}</span>
+      {% if r.b.meldeart %}<span class="klein">{{ r.b.meldeart_text }}</span>{% endif %}
       <div class="klein">{{ r.b.grund }}</div>
     </td>
     <td>
-      <a class="knopf klein" href="/fall/{{ r.token }}">{% if r.b.weg == Meldeweg.DEMIS %}{% if r.entwurf %}Weiter bearbeiten{% else %}Meldung bearbeiten{% endif %}{% else %}Ansehen{% endif %}</a>
+      {% set bearbeitbar = (r.b.weg == Meldeweg.DEMIS and r.b.kuerzel in UNTERSTUETZTE_KUERZEL) or r.b.weg == Meldeweg.SACHSEN %}
+      <a class="knopf klein" href="/fall/{{ r.token }}">{% if bearbeitbar %}{% if r.entwurf %}Weiter bearbeiten{% elif r.b.weg == Meldeweg.SACHSEN %}Landesmeldung bearbeiten{% else %}Meldung bearbeiten{% endif %}{% else %}Ansehen{% endif %}</a>
     </td>
   </tr>
   {% endfor %}

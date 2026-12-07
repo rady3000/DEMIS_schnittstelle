@@ -1,0 +1,138 @@
+{% extends "base.html" %}
+{% import "_sachsen_felder.html" as f with context %}
+{% block titel %}Landesmeldung Sachsen – DEMIS-Meldeassistent{% endblock %}
+{% block inhalt %}
+<p><a href="/">← Zur Arbeitsliste</a></p>
+<h1>Landesmeldung Sachsen: {{ fall.patient.anzeigename }}</h1>
+<p class="untertitel">{{ ref.bewertung.grund }}{% if m.grundlage %} · {{ m.grundlage }}{% endif %}</p>
+{% include "_weg_wechsel.html" %}
+{% if ref.bewertung.hinweis and not ref.bewertung.alternative %}<p class="hinweis">{{ ref.bewertung.hinweis }}</p>{% endif %}
+
+<div class="bogen-raster">
+<form id="landesbogen" class="bogenformular" method="post" action="/fall/{{ token }}/sachsen" autocomplete="off">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="hidden" name="_ankreuz" value="1">
+
+  <section class="block" aria-labelledby="h-meldung">
+    <h2 id="h-meldung">Meldung</h2>
+    {{ f.text('krankheit', 2) }}
+    {{ f.auswahl('meldeart', nur=m.erlaubte_meldearten, leer=None) }}
+    {% if 'V' not in m.erlaubte_meldearten %}<p class="klein">Für diese Krankheit ist der Verdacht nach der SächsIfSMeldeVO nicht meldepflichtig.</p>{% endif %}
+  </section>
+
+  <section class="block" aria-labelledby="h-patient">
+    <h2 id="h-patient">Patientin/Patient</h2>
+    {{ f.text('nachname') }}
+    {{ f.text('vorname') }}
+    {{ f.datum('geburtsdatum') }}
+    {{ f.auswahl('geschlecht') }}
+    {{ f.text('hauptwohnsitz') }}
+    {{ f.text('kontakt') }}
+    {{ f.text('aufenthaltsort') }}
+  </section>
+
+  <section class="block" aria-labelledby="h-verlauf">
+    <h2 id="h-verlauf">Verlauf</h2>
+    {{ f.datum('erkrankt_am') }}
+    {{ f.datum('gestorben_am') }}
+    {{ f.datum('erste_konsultation') }}
+    {{ f.janein('krankenhaus') }}
+    {{ f.datum('aufnahme_am') }}
+    {{ f.janein('its') }}
+    {{ f.janein('beatmung') }}
+    {{ f.datum('entlassen_am') }}
+    {{ f.janein('abgesondert') }}
+  </section>
+
+  <section class="block" aria-labelledby="h-person">
+    <h2 id="h-person">Herkunft und Tätigkeit</h2>
+    {{ f.text('geburtsland_staatsangehoerigkeit') }}
+    {{ f.text('taetigkeit') }}
+    {{ f.text('arbeitsstelle') }}
+  </section>
+
+  <section class="block" aria-labelledby="h-klinik">
+    <h2 id="h-klinik">Klinik und Labor</h2>
+    {{ f.text('symptome', 2) }}
+    {{ f.text('labordaten', 2) }}
+    {{ f.datum('diagnostiziert_am') }}
+    {{ f.text('labor') }}
+    {{ f.text('labornummer') }}
+  </section>
+
+  <section class="block" aria-labelledby="h-impf">
+    <h2 id="h-impf">Impfstatus (bei impfpräventablen Krankheiten)</h2>
+    {{ f.auswahl('impfstatus') }}
+    <div id="feld-impfungen_anzahl" class="{{ f.klasse('impfungen_anzahl') }}">
+      <label for="in-impfungen_anzahl">Anzahl der Impfungen {{ f.marke('impfungen_anzahl') }}</label>
+      <input id="in-impfungen_anzahl" name="impfungen_anzahl" type="text" inputmode="numeric" size="4" maxlength="2"
+             value="{{ entwurf.ungueltig['impfungen_anzahl'] if 'impfungen_anzahl' in entwurf.ungueltig else (m.impfungen_anzahl if m.impfungen_anzahl is not none else '') }}">
+    </div>
+    {{ f.datum('letzte_impfung') }}
+  </section>
+
+  <section class="block" aria-labelledby="h-epi">
+    <h2 id="h-epi">Epidemiologische Hinweise</h2>
+    {{ f.ankreuz('taetigkeit_medizin') }}
+    {{ f.ankreuz('taetigkeit_lebensmittel') }}
+    {{ f.ankreuz('betreuung_einrichtung') }}
+    {{ f.text('einrichtung', 2) }}
+    {{ f.auswahl('spende') }}
+    {{ f.text('herkunft_tb_hep') }}
+    {{ f.text('epi_hinweise', 3, 'Bitte nur Angaben, die für das Gesundheitsamt nötig sind.') }}
+    <div id="feld-sofortmassnahmen" class="{{ f.klasse('sofortmassnahmen') }}">
+      <fieldset>
+        <legend>Sofortmaßnahmen (vom meldenden Arzt veranlasst) {{ f.marke('sofortmassnahmen') }}</legend>
+        <div class="optionen mehrspaltig">
+        {% for k, text in L.SOFORTMASSNAHMEN.items() %}
+          <label class="radio"><input type="checkbox" name="sofortmassnahme" value="{{ k }}"{% if k in m.sofortmassnahmen %} checked{% endif %}> {{ k }}) {{ text }}</label>
+        {% endfor %}
+        </div>
+      </fieldset>
+    </div>
+  </section>
+
+  <section class="block quelle-kis" aria-labelledby="h-melder">
+    <h2 id="h-melder">Melder und Empfänger <span class="marke marke-kis">aus Einstellungen</span></h2>
+    <dl class="daten">
+      <dt>Gesundheitsamt</dt><dd>{{ m.gesundheitsamt|join(', ') or 'nicht eingerichtet – Feld bleibt leer' }}</dd>
+      <dt>Krankenhaus</dt><dd>{{ m.krankenhaus_anschrift|join(', ') }}</dd>
+      <dt>Meldende Ärztin/meldender Arzt</dt><dd>{{ m.melder_name or '–' }}{% if m.melder_telefon %}, Tel. {{ m.melder_telefon }}{% endif %}</dd>
+    </dl>
+  </section>
+
+  <div class="knopfleiste">
+    <button type="submit" name="aktion" value="vorschau" class="knopf gross">Prüfen und weiter zur Vorschau</button>
+    <button type="submit" name="aktion" value="speichern" class="knopf sekundaer">Zwischenspeichern</button>
+  </div>
+</form>
+
+<aside class="stand" aria-labelledby="h-stand">
+  <h2 id="h-stand">Stand der Meldung</h2>
+  <div aria-live="polite">
+  {% if gespeichert %}<p class="meldung ok" role="status">Gespeichert.</p>{% endif %}
+  {% if fehler %}
+    <p class="meldung fehler" role="alert">{{ fehler|length }} {{ 'Fehler muss' if fehler|length == 1 else 'Fehler müssen' }} behoben werden:</p>
+    <ul class="liste-offen">{% for p in fehler %}<li><a href="#feld-{{ p.feld }}">{{ p.text }}</a></li>{% endfor %}</ul>
+  {% endif %}
+  {% if offen %}
+    <p class="meldung offen">Hinweise ({{ offen|length }}):</p>
+    <ul class="liste-offen">{% for p in offen %}<li><a href="#feld-{{ p.feld }}">{{ p.text }}</a></li>{% endfor %}</ul>
+  {% endif %}
+  {% if not fehler %}<p class="meldung ok">Die Pflichtangaben sind vollständig.</p>{% endif %}
+  </div>
+  <p class="klein">Änderungen werden mit „Zwischenspeichern“ oder „Prüfen und weiter zur Vorschau“ übernommen.</p>
+  <p><a href="/fall/{{ token }}/sachsen/entwurf.pdf">Gespeicherten Stand als PDF ansehen (Entwurf)</a></p>
+  <h3>Farben</h3>
+  <ul class="legende">
+    <li><span class="marke marke-kis">aus KIS</span> automatisch übernommen</li>
+    <li><span class="marke marke-arzt">von Ihnen</span> von Ihnen geändert</li>
+    <li><span class="marke marke-offen">offen</span> bitte prüfen</li>
+  </ul>
+  <form method="post" action="/fall/{{ token }}/verwerfen" class="verwerfen">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <button type="submit" class="knopf klein sekundaer">Entwurf verwerfen</button>
+  </form>
+</aside>
+</div>
+{% endblock %}

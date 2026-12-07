@@ -3,7 +3,7 @@
 **An:** demis-support@rki.de
 **Betreff:** Antrag Testzertifikat (Krankenhaus, Erkrankungsmeldung § 6 IfSG über FHIR) und Rückfragen zur Anbindung
 
-> Platzhalter in [eckigen Klammern] vor dem Versand ersetzen. Die Rückfragen 2–6 sind optional; Frage 1 ist der Blocker.
+> Platzhalter in [eckigen Klammern] vor dem Versand ersetzen. Die Rückfragen 2–7 sind optional; Frage 1 ist der Blocker.
 
 ---
 
@@ -34,6 +34,10 @@ Darüber hinaus hätten wir einige Rückfragen:
 (Ähnlich im MYTD-Beispiel: Region mit Codesystem `snomed`, die Wertemenge nennt `geographicRegion`.)
 
 **6. Produktivbetrieb.** Für den späteren Echtbetrieb benötigen wir eine Client-ID und ein Client-Secret für die Software sowie ein Zertifikat für unsere Einrichtung (§ 6). Welche Angaben brauchen Sie dafür?
+
+**7. Landesspezifische Meldepflichten.** Sachsen hat eine erweiterte Arztmeldepflicht (SächsIfSMeldeVO, z. B. Influenza, nicht schwere C.-difficile-Infektion, Borreliose).
+Das Profil enthält die Erweiterung `federal-state-specific-notificationCategory`, die veröffentlichten Pakete aber keine sächsischen Kategorien. Ist geplant, dass Krankenhäuser solche Meldungen
+über DEMIS senden können (in der Testumgebung sahen wir ein Merkmal „LV_DISEASE“), und ab wann? Bis dahin melden wir mit dem Landesformular an das Gesundheitsamt.
 
 Vielen Dank und freundliche Grüße
 

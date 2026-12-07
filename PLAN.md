@@ -212,6 +212,19 @@ Umsetzung (`demis/client.py`, `web/app.py`, `demis/senden.py`):
 **Stopp Phase 5:** Das Krankenhaus-Testzertifikat steht seit November 2026 nicht mehr im Wiki, sondern wird per E-Mail bei `demis-support@rki.de` beantragt
 (Entwurf: `docs/anfrage-demis-support.md`). Bis dahin ist der Versand nur gegen den Nachbau der Schnittstelle getestet (`tests/fake_demis.py`).
 
+### Landesmeldung Sachsen (Stand Phase 6, 07.12.2026)
+
+Sächsische Meldetatbestände (SächsIfSMeldeVO § 1) gehen **nicht** über DEMIS: In keinem veröffentlichten Paket (neueste Version 3.0.0) gibt es sächsische Kategorien
+(`federal-state-specific-notificationCategory` ist vorbereitet, die Testumgebung kennt ein Merkmal `FEATURE_FLAG_LV_DISEASE`; Nachfrage beim DEMIS-Support).
+
+- **Regelwerk** `config/regelwerk.yaml`: je Regel ICD-Anfänge, Meldepflicht V/E/T, Weg (`demis`/`sachsen`/`klaerung`), DEMIS-Kürzel, Rechtsgrundlage, optional Bedingung
+  (`schwerer_verlauf`, `haeufung`) mit `sonst`-Zweig. Die erste passende Regel je Diagnose gilt. Ändern nur durch die Hygiene, danach `--pruefen` und Tests.
+- **Ablauf:** Arbeitsliste (eine Zeile je Meldung) → Landesformular (vorbelegt, Herkunft markiert) → Vorschau (+ Entwurfs-PDF) → Freigabe → PDF und JSON einmalig herunterladen
+  bzw. Übergabeordner. Es wird nichts automatisch an das Gesundheitsamt gesendet.
+- **PDF:** Textebene über die Vorlage `vorlagen/LUA-HM-Arzt-Meldebogen.pdf` (nicht ausfüllbar). Ändert die LUA das Formular, schlägt die Prüfsumme an und die Positionen in
+  `sachsen/pdf.py` müssen neu vermessen werden. Zu lange Texte: gekürzt mit „(s. Beiblatt)“, vollständig auf Seite 3.
+- **Datensatz:** JSON, versioniert; Empfänger ignorieren unbekannte Felder; Umbenennungen erhöhen die Version.
+
 ## 9. Quellen (am 28.10.2026 gelesen)
 - RKI-Vorabveröffentlichung: `https://robert-koch-institut.github.io/DEMIS_FHIR-Profile_Vorabveroeffentlichung/` (Repository per `git clone` gelesen, Stand 20.04.2026)
 - FHIR-Pakete: `https://packages2.fhir.org/packages/rki.demis.disease` und `…/rki.demis.common` (Version 3.0.0)
@@ -227,7 +240,7 @@ Umsetzung (`demis/client.py`, `web/app.py`, `demis/senden.py`):
 Phase 0 Recherche/Plan → 1 Schein-KIS → 2 KIS-Adapter → 3 Mapping+Validator → 4 Oberfläche →
 5 DEMIS-Test (Stopp: Zertifikat) → 6 Sachsen-Weg → 7 Übergabe.
 
-Stand 07.12.2026: Phasen 0–4 abgeschlossen; Phase 5 programmiert und gegen einen Nachbau getestet, wartet auf das Testzertifikat.
+Stand 07.12.2026: Phasen 0–4 und 6 abgeschlossen; Phase 5 programmiert und gegen einen Nachbau getestet, wartet auf das Testzertifikat. Nächste Phase: 7 (Übergabe).
 
 ## 11. Risiken
 - DEMIS-Profile und Endpunkte ändern sich (strikte Profilierung, neue API-Pfade) → Version als Konfiguration, `WARTUNG.md`.

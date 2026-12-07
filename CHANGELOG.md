@@ -2,6 +2,23 @@
 
 ## [Unveröffentlicht]
 
+### Phase 6 – Landesmeldung Sachsen (abgeschlossen, 07.12.2026)
+- **Regelwerk als Datei** (`config/regelwerk.yaml`, 65 Regeln), pflegbar durch die Krankenhaushygiene: alle ärztlichen DEMIS-Meldetatbestände (§ 6 IfSG) mit Kürzel, die 23 Krankheiten
+  der SächsIfSMeldeVO § 1 Abs. 1 mit den Spalten V/E/T des Landesformulars, Tod an sonstiger Infektion (§ 1 Abs. 2, außer AIDS), Häufungen (§ 6 Abs. 3) als „Klärung“.
+  Verständliche Fehlermeldungen beim Laden; Prüfwerkzeug `python -m meldeassistent.regelwerk --pruefen [--icd A04.70 --tod --its]` (prüft auch die DEMIS-Kürzel gegen die Pakete).
+- Regelwerk-Logik: mehrere Meldungen je Fall (z. B. Masern-Verdacht per DEMIS **und** Landesmeldung), Meldeart V/E/T, C. difficile: schwerer Verlauf (ITS oder Tod laut KIS) → DEMIS CDFD,
+  sonst Landesmeldung; der Meldeweg lässt sich im Bogen umstellen.
+- **Landesmeldung** (`meldeassistent.sachsen`): Formularmodell mit Prüfung (Pflichtangaben, zulässige Meldeart je Krankheit, Datumslogik, Widersprüche), Vorbelegung aus dem KIS
+  (Patient, Aufenthalt, ITS, Labor, Tod), **PDF auf dem amtlichen Arzt-Meldeformular** (Stand 08/2024; Koordinaten vermessen, Prüfsumme der Vorlage, Beiblatt für zu lange Texte,
+  Entwurf mit Wasserzeichen), **JSON-Datensatz** (Format `meldeassistent/landesmeldung-sachsen` Version 1, Schema in `docs/landesmeldung-sachsen.schema.json`).
+- Übermittler: Herunterladen (Standard, nur Arbeitsspeicher, einmalig) oder zusätzlich Übergabeordner (`SACHSEN_ABLAGE`; Dateinamen nur mit Vorgangsnummer). KIM folgt.
+- Oberfläche: eine Zeile je Meldung in der Arbeitsliste, Landesformular mit Herkunftsmarken, Vorschau, Entwurfs-PDF, Freigabe mit Download von PDF und Datensatz,
+  Umschalten des Meldewegs (CDI), Hinweis auf das DEMIS-Meldeportal für DEMIS-Krankheiten ohne eigenen Meldebogen. Audit: Meldeweg `sachsen`, Status `geoeffnet`, `erstellt`,
+  `erstellt_abgelegt`, `erstellung_fehlgeschlagen`, `verworfen`, `meldeweg_gewechselt`.
+- Korrigiert (vorläufiges Regelwerk aus Phase 4): Zoonotische Influenza (J09) ist DEMIS, nicht Landesmeldung; nicht schwere CDI ist Landesmeldung, nicht DEMIS.
+- Tests: 98 neue (Regelwerk, Landesmeldung, PDF-Positionen, Datensatz, Übermittlung, Oberfläche); gesamt 430.
+- Neue Abhängigkeiten `pyyaml`, `reportlab`, `pypdf` (Entwicklung: `pdfplumber`). Version 0.6.0.
+
 ### Phase 5 – Versand an DEMIS (programmiert, wartet auf das Testzertifikat, 07.12.2026)
 - DEMIS-Client (`meldeassistent.demis.client`): Anmeldung mit Klinik-Zertifikat (.p12, mTLS) und Token aus dem Realm HOSPITAL, Versand an `notifications/disease/v6/fhir/$process-notification`,
   Auswertung der Quittung (DEMIS-Vorgangsnummer, zuständiges Gesundheitsamt, PDF) und der Begründung bei Ablehnung. Endpunkte nach gematik-Wiki (Stand 18.11.2026).

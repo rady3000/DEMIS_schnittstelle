@@ -39,6 +39,8 @@ Stand: 07.12.2026 · Erledigt = ☑, offen = ☐.
 - ☐ **Validator ohne Terminologieserver:** Ist unser Vorgehen (`-tx n/a` plus eigene Fragebogen-Prüfung) vom RKI so empfohlen, oder gibt es einen offiziellen Weg, die deutsche SNOMED-Edition zu nutzen?
 - ☐ **Verdachtsmeldung bei C. difficile:** Wir senden `unconfirmed`, wenn die KIS-Diagnose „Verdacht“ ist. Ist ein Verdacht beim Meldetatbestand „schwere Verlaufsform“ in DEMIS zulässig?
 - ☐ Fehlende Felder des Papierformulars (Beatmung, Symptome, Isolierung …): Bestätigen, dass DEMIS sie in der Arztmeldung nicht vorsieht.
+- ☐ **Landesspezifische Meldepflichten über DEMIS (neu, Phase 6):** Das Profil kennt `federal-state-specific-notificationCategory`, die Testumgebung ein Merkmal `FEATURE_FLAG_LV_DISEASE`,
+  aber kein Paket enthält sächsische Kategorien. Ist geplant, dass Krankenhäuser Meldungen nach SächsIfSMeldeVO über DEMIS senden? Ab wann? Bis dahin: Landesformular (PDF + Datensatz).
 
 ## 2. An NEXUS
 - ☐ Ist die ISiK-FHIR-R4-Schnittstelle im Haus lizenziert/aktiviert? Welche ISiK-Stufe/Version (verfügbar: Basismodul 3.1.1 und 4.0.3)?
@@ -63,25 +65,30 @@ Stand: 07.12.2026 · Erledigt = ☑, offen = ☐.
 ## 4. An das Gesundheitsamt / Hygiene
 - ☐ **Norovirus-Häufung (§ 6 Abs. 3):** Ist sie in Sachsen vom Gesundheitsamt anders geregelt (Formular, Telefon, Portal)? Die Landesverordnung enthält Norovirus nicht.
 - ☐ **C. difficile:** Sachsen verlangt Meldung jeder toxinbildenden CDI (§ 1 Abs. 1 Nr. 5), DEMIS nur die schwere Verlaufsform.
-  Bestätigen: schwer → nur DEMIS; nicht schwer → nur Sachsen? Oder zusätzlich Landesmeldung bei schwerem Verlauf?
+  **Umgesetzt (Phase 6):** schwer (ITS oder Tod laut KIS) → nur DEMIS; nicht schwer → nur Landesmeldung; die Ärztin/der Arzt kann umschalten. Bestätigen, oder bei schwerem Verlauf zusätzlich Landesmeldung?
 - ☐ **Tod bei Infektionskrankheit** (§ 1 Abs. 2): Gilt dies auch bei MRGN-Kolonisation, an der der Patient nicht verstarb? (Wortlaut: „Tod *infolge*“.) Fachliche Auslegung durch Hygiene.
 - ☐ **Herpes zoster, Influenza u. a.:** Werden Sachsen-Fälle mit DEMIS-Kategorie `vzzd` angenommen (DEMIS flaggt `vzzd` nur für `DE-ST`)?
 - ☐ **Frist** der Landesmeldung (Verordnung nennt keine; § 6 IfSG gilt als Rahmen): bestätigen.
-- ☐ Gewünschtes Format/Weg der Landesmeldung (KIM-Adresse? Fax? Portal?).
+- ☐ Gewünschtes Format/Weg der Landesmeldung (KIM-Adresse? Fax? Portal?). **Stand Phase 6:** PDF auf dem Landesformular + JSON-Datensatz zum Herunterladen, optional Übergabeordner.
+  Wird der JSON-Datensatz (Schema `docs/landesmeldung-sachsen.schema.json`) vom Gesundheitsamt genutzt, oder reicht das PDF?
+- ☐ **Anschrift des zuständigen Gesundheitsamts** für das Empfängerfeld (`SACHSEN_GESUNDHEITSAMT`) und eine Faxnummer bzw. ein sicherer Übermittlungsweg.
+- ☐ **Unterschrift:** Das PDF trägt Datum und Namen der meldenden Ärztin/des meldenden Arztes, aber keine Unterschrift. Reicht das, oder muss ausgedruckt und unterschrieben werden?
+- ☐ **Häufungen (§ 6 Abs. 3):** Die Arbeitsliste zeigt „Klärung nötig“, wenn auf einer Station mehrere Gastroenteritis-Fälle (A02–A09, ohne die eigenen Regeln) zusammenkommen.
+  Schwelle derzeit: ≥ 2 laufende Fälle derselben Station. Passt das, und soll daraus später ein vorbelegtes Landesformular (Zeile „zwei oder mehr nosokomiale Infektionen“) werden?
 - ☑ **ICD-10-GM-Codes der Testdaten** wurden vom Auftraggeber am 28.10.2026 bestätigt (A04.71, A15.0, B05.9, J10.1, A08.1, A41.58) und mit Anzeigetext in `faelle.py` eingetragen.
 - ☐ Bleibt das Papierformular für die Landesmeldung verbindlich? Darf ein PDF + Datensatz an seine Stelle treten?
-- ☐ Wer pflegt das YAML-Regelwerk fachlich (Hygiene)?
+- ☐ Wer pflegt das YAML-Regelwerk fachlich (Hygiene)? Die Datei hat das Feld `fachlich_geprueft` (derzeit leer): bitte nach Durchsicht mit Datum und Namen füllen.
 
 ## 5. Fachliche Entscheidungen für den Chefarzt
 - ☑ **Testfälle entschieden (28.10.2026):** Influenza und MRGN testen den Sachsen-Weg; ein DEMIS-Fall mit Todesfolge (C. difficile) wird ergänzt.
   Der Norovirus-Fall testet nicht den Sachsen-Weg (Norovirus steht nicht in der Verordnung), sondern den Rückfallzweig „kein automatischer Meldeweg“.
-- ☐ Soll der Assistent bei „nicht über DEMIS meldbar“ (z. B. saisonale Influenza) trotzdem die Landesmeldung vorbereiten?
+- ☑ Soll der Assistent bei „nicht über DEMIS meldbar“ (z. B. saisonale Influenza) trotzdem die Landesmeldung vorbereiten? **Ja, umgesetzt in Phase 6.**
 - ☐ Soll das Meldeportal (SMC-B) als dokumentierter Rückfallweg im Handbuch genannt werden, falls die FHIR-Anbindung ausfällt?
 
 ## 5a. Offene Punkte der Oberfläche (Phase 4)
 - ☐ **Abnahme durch Sie:** „Ich kann eine Meldung allein durchklicken“ und eine echte Zeitmessung (siehe `docs/zeitmessung.md`; die Tuberkulose-Meldung ist mit 22 Eingaben am knappsten).
 - ☐ **„Tätigkeit in einer infektionsschutzrelevanten Einrichtung“ mit Ja** ist noch nicht möglich (braucht eine eigene Einrichtungsangabe als Ressource). Die Oberfläche sperrt „Ja“ mit Hinweis. Soll das in Phase 4b nachgerüstet werden?
-- ☐ **C. difficile: schwer oder nicht schwer?** Die Arbeitsliste ordnet jede toxinbildende CDI (A04.7) dem DEMIS-Weg zu. Nicht schwere Verläufe wären nur Landesmeldung (§ 1 Abs. 1 Nr. 5 SächsIfSMeldeVO). Die Entscheidung „schwer“ trifft derzeit der Bogen
+- ☑ **C. difficile: schwer oder nicht schwer?** Erledigt mit dem Regelwerk (Phase 6), siehe Abschnitt 4. Früherer Stand: Die Arbeitsliste ordnete jede toxinbildende CDI (A04.7) dem DEMIS-Weg zu. Nicht schwere Verläufe wären nur Landesmeldung (§ 1 Abs. 1 Nr. 5 SächsIfSMeldeVO). Die Entscheidung „schwer“ trifft derzeit der Bogen
   (Vorschlag „Intensivstation“); eine saubere Unterscheidung kommt mit dem Regelwerk in Phase 6.
 - ☐ **Meldende Person:** Aktuell ein fester Test-Melder aus der Konfiguration. Im Echtbetrieb muss Name und Telefon der angemeldeten Ärztin/des Arztes aus dem Klinik-Verzeichnis (LDAP/AD) kommen.
 - ☐ **Entwürfe nur im Arbeitsspeicher:** Ein Neustart der Anwendung verwirft angefangene Meldungen (gewollt wegen Datenschutz). Reicht das, oder soll es einen geschützten, befristeten Zwischenspeicher geben (Entscheidung mit dem Datenschutzbeauftragten)?

@@ -11,6 +11,8 @@ Sicherheit (siehe PLAN.md / DATENSCHUTZ.md):
   "Freigeben" nur den Audit-Eintrag. Jede Meldung wird höchstens einmal automatisch gesendet; bei unklarem Ausgang
   ist ein erneuter Versand nur nach ausdrücklicher Bestätigung möglich.
 - Die PDF-Quittung von DEMIS bleibt nur im Arbeitsspeicher (bis zum Herunterladen bzw. Zeitablauf, Regel 5).
+- Landesmeldung Sachsen (Phase 6): Formular-PDF und Datensatz werden im Arbeitsspeicher erzeugt und einmalig zum
+  Herunterladen angeboten; optional zusätzlich im Übergabeordner abgelegt (SACHSEN_ABLAGE).
 """
 
 from __future__ import annotations
@@ -21,7 +23,7 @@ import re
 import secrets
 import threading
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Callable
@@ -32,20 +34,28 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from meldeassistent.audit import Audit
-from meldeassistent.demis.angaben import Melder, MelderKonfig
+from meldeassistent.demis.angaben import UNTERSTUETZTE_KUERZEL, Melder, MelderKonfig
 from meldeassistent.demis.client import DemisAbgelehnt, DemisClient, DemisFehler, DemisVersandUnklar, Quittung
 from meldeassistent.demis.mapper import MeldungNichtMoeglich, erzeuge_meldung
 from meldeassistent.demis.meldung import pruefe_meldung
 from meldeassistent.demis.pakete import DemisPakete
 from meldeassistent.demis.validator import FhirValidator, ValidatorFehler
 from meldeassistent.kis.schnittstelle import KisAdapter, KisFehler
-from meldeassistent.regelwerk import Bewertung, Meldeweg, bewerte
+from meldeassistent.regelwerk import KEINE_MELDUNG, Bewertung, Meldeweg, bewerte_alle
+from meldeassistent.sachsen import modell as landesmodell
+from meldeassistent.sachsen.datensatz import als_json, erzeuge_datensatz
+from meldeassistent.sachsen.formular import wende_formular_an as landes_formular_an
+from meldeassistent.sachsen.modell import pruefe as pruefe_landesmeldung
+from meldeassistent.sachsen.pdf import VorlageFehlt, erzeuge_pdf
+from meldeassistent.sachsen.uebermittlung import Herunterladen, Paket, Uebermittler, UebermittlungFehler
+from meldeassistent.sachsen.vorbelegung import vorbelegung as landes_vorbelegung
 
 from . import anzeige
 from .entwurf import (
     AUTOMATISCH,
     NICHT_UNTERSTUETZT_JA,
     Entwurf,
+    LandesEntwurf,
     bestaetige,
     bewerte_entwurf,
     neuer_entwurf,
@@ -75,6 +85,7 @@ class Einstellungen:
     max_versuche: int = 5
     sperre_s: int = 300
     liste_tage: int = 30
+    gesundheitsamt: tuple[str, ...] = ()  # Empfänger der Landesmeldung (SACHSEN_GESUNDHEITSAMT)
 
 
 @dataclass
@@ -88,37 +99,51 @@ class Sitzung:
     csrf: str = field(default_factory=lambda: secrets.token_urlsafe(24))
     benutzer: str | None = None
     faelle: dict[str, FallRef] = field(default_factory=dict)  # Kennung -> Fall
-    kennung_je_fall: dict[str, str] = field(default_factory=dict)  # KIS-Fall -> Kennung (stabil während der Sitzung)
+    kennung_je_fall: dict[tuple[str, str], str] = field(default_factory=dict)  # (KIS-Fall, Regel) -> Kennung (stabil in der Sitzung)
+    weg_gewechselt: set[tuple[str, str]] = field(default_factory=set)  # (KIS-Fall, Regel): Ärztin/Arzt hat den Meldeweg umgestellt
     zuletzt: float = field(default_factory=time.monotonic)
 
 
 @dataclass
-class GespeicherteQuittung:
+class GespeicherteDatei:
+    """Eine Datei zum einmaligen Herunterladen (DEMIS-Quittung, Landesmeldung). Nur im Arbeitsspeicher."""
+
     benutzer: str
-    pdf: bytes = field(repr=False)
+    inhalt: bytes = field(repr=False)
+    medientyp: str = "application/pdf"
+    dateiname: str = "DEMIS-Quittung.pdf"
     zeit: float = field(default_factory=time.monotonic)
+
+
+def getauscht(b: Bewertung) -> Bewertung:
+    """Die Alternative wird zum gewählten Weg (z. B. CDI: Sachsen <-> DEMIS schwere Verlaufsform)."""
+    assert b.alternative is not None
+    return replace(b.alternative, alternative=replace(b, alternative=None))
 
 
 class Zustand:
     def __init__(
         self, kis: KisAdapter, validator: FhirValidator | None, pakete: DemisPakete, audit: Audit, einstellungen: Einstellungen,
-        uhr: Callable[[], datetime], demis: DemisClient | None = None,
+        uhr: Callable[[], datetime], demis: DemisClient | None = None, uebermittler: Uebermittler | None = None,
     ):
         self.kis, self.validator, self.pakete, self.audit, self.e, self.uhr, self.demis = kis, validator, pakete, audit, einstellungen, uhr, demis
+        self.uebermittler: Uebermittler = uebermittler or Herunterladen()
         self.sitzungen: dict[str, Sitzung] = {}
-        self.entwuerfe: dict[tuple[str, str], Entwurf] = {}  # (Benutzer, KIS-Fall) -> Entwurf
+        self.entwuerfe: dict[tuple[str, str, str], Entwurf] = {}  # (Benutzer, KIS-Fall, Regel) -> Entwurf
+        self.landesentwuerfe: dict[tuple[str, str, str], LandesEntwurf] = {}  # (Benutzer, KIS-Fall, Regel) -> Entwurf
         self.fehlversuche: dict[str, list[float]] = {}
-        self.quittungen: dict[str, GespeicherteQuittung] = {}  # zufällige Kennung -> PDF (nur Arbeitsspeicher)
+        self.dateien: dict[str, GespeicherteDatei] = {}  # zufällige Kennung -> Datei (nur Arbeitsspeicher)
         self.versand_sperre = threading.Lock()
 
     def aufraeumen(self) -> None:
         jetzt = time.monotonic()
         for sid in [s for s, v in self.sitzungen.items() if jetzt - v.zuletzt > self.e.leerlauf_s]:
             del self.sitzungen[sid]
-        for k in [k for k, v in self.entwuerfe.items() if jetzt - v.zuletzt > self.e.leerlauf_s and not v.im_versand]:
-            del self.entwuerfe[k]
-        for k in [k for k, v in self.quittungen.items() if jetzt - v.zeit > self.e.leerlauf_s]:
-            del self.quittungen[k]
+        for ablage in (self.entwuerfe, self.landesentwuerfe):
+            for k in [k for k, v in ablage.items() if jetzt - v.zuletzt > self.e.leerlauf_s and not v.im_versand]:
+                del ablage[k]
+        for k in [k for k, v in self.dateien.items() if jetzt - v.zeit > self.e.leerlauf_s]:
+            del self.dateien[k]
 
 
 def erzeuge_app(
@@ -129,14 +154,18 @@ def erzeuge_app(
     einstellungen: Einstellungen,
     uhr: Callable[[], datetime] = lambda: datetime.now().astimezone(),
     demis: DemisClient | None = None,
+    uebermittler: Uebermittler | None = None,
 ) -> FastAPI:
-    zustand = Zustand(kis, validator, pakete, audit, einstellungen, uhr, demis)
+    zustand = Zustand(kis, validator, pakete, audit, einstellungen, uhr, demis, uebermittler)
     versand_ziel = demis.konfig.beschreibung if demis else None
     app = FastAPI(title="DEMIS-Meldeassistent", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.zustand = zustand
     vorlagen = Jinja2Templates(directory=str(HIER / "templates"))
     vorlagen.env.filters["datum"] = anzeige.datum_de
-    vorlagen.env.globals.update(option_text=anzeige.option_text, ist_ja_nein=anzeige.ist_ja_nein, WEG_NAMEN=WEG_NAMEN, Meldeweg=Meldeweg)
+    vorlagen.env.globals.update(
+        option_text=anzeige.option_text, ist_ja_nein=anzeige.ist_ja_nein, WEG_NAMEN=WEG_NAMEN, Meldeweg=Meldeweg, L=landesmodell,
+        UNTERSTUETZTE_KUERZEL=UNTERSTUETZTE_KUERZEL,
+    )
     app.mount("/static", StaticFiles(directory=str(HIER / "static")), name="static")
 
     # ---- Sitzung -------------------------------------------------------------------------------
@@ -180,12 +209,20 @@ def erzeuge_app(
             return sid, sitzung, weiterleitung(request, "/anmelden", sid)
         return sid, sitzung, None
 
+    def schluessel(sitzung: Sitzung, ref: FallRef) -> tuple[str, str, str]:
+        return (sitzung.benutzer, ref.kis_fall_id, ref.bewertung.regel)
+
     def fall_laden(sitzung: Sitzung, token: str):
         ref = sitzung.faelle.get(token)
         if ref is None:
             return None, None, None
         fall = zustand.kis.lade_fall(ref.kis_fall_id)
-        return ref, fall, zustand.entwuerfe.get((sitzung.benutzer, ref.kis_fall_id))
+        return ref, fall, zustand.entwuerfe.get(schluessel(sitzung, ref))
+
+    def datei_anbieten(benutzer: str, inhalt: bytes, medientyp: str, dateiname: str) -> str:
+        kennung = secrets.token_urlsafe(18)
+        zustand.dateien[kennung] = GespeicherteDatei(benutzer, inhalt, medientyp, dateiname)
+        return kennung
 
     def fehlerseite(request, sitzung, sid, text: str, status: int = 500):
         return seite(request, "fehler.html", sitzung, sid, status, text=text)
@@ -255,19 +292,29 @@ def erzeuge_app(
         except KisFehler as fehler:
             return fehlerseite(request, sitzung, sid, str(fehler), 502)
         zeilen = []
+        anzahl_nicht = 0
         for z in uebersicht:
-            b = bewerte(z, uebersicht)
-            # Zufällige, nicht aus der KIS-ID ableitbare Kennung; bleibt in der Sitzung gleich, damit offene Meldebögen
-            # gültig bleiben, wenn die Liste in einem zweiten Tab neu geladen wird
-            token = sitzung.kennung_je_fall.setdefault(z.kis_fall_id, secrets.token_urlsafe(9))
-            sitzung.faelle[token] = FallRef(z.kis_fall_id, b)
-            if b.meldepflichtig or alle:
-                zeilen.append({"z": z, "b": b, "token": token, "entwurf": (sitzung.benutzer, z.kis_fall_id) in zustand.entwuerfe})
+            treffer = bewerte_alle(z, uebersicht)
+            if not treffer:
+                anzahl_nicht += 1
+                if not alle:
+                    continue
+                treffer = [KEINE_MELDUNG]
+            for b in treffer:
+                if (z.kis_fall_id, b.regel) in sitzung.weg_gewechselt and b.alternative:
+                    b = getauscht(b)
+                # Zufällige, nicht aus der KIS-ID ableitbare Kennung je Meldung; bleibt in der Sitzung gleich, damit offene
+                # Meldebögen gültig bleiben, wenn die Liste in einem zweiten Tab neu geladen wird
+                token = sitzung.kennung_je_fall.setdefault((z.kis_fall_id, b.regel), secrets.token_urlsafe(9))
+                ref = FallRef(z.kis_fall_id, b)
+                sitzung.faelle[token] = ref
+                offen = schluessel(sitzung, ref) in (zustand.landesentwuerfe if b.weg is Meldeweg.SACHSEN else zustand.entwuerfe)
+                zeilen.append({"z": z, "b": b, "token": token, "entwurf": offen})
         # meldepflichtige zuerst, dann laufende, dann neueste Aufnahme
         zeilen.sort(key=lambda r: (not r["b"].meldepflichtig, not r["z"].laufend, -(r["z"].aufnahme.timestamp() if r["z"].aufnahme else 0)))
         return seite(
             request, "liste.html", sitzung, sid, zeilen=zeilen, alle=bool(alle), heute=zustand.uhr().date(),
-            anzahl_nicht=sum(1 for z in uebersicht if not bewerte(z, uebersicht).meldepflichtig), alter=anzeige.alter_jahre,
+            anzahl_nicht=anzahl_nicht, alter=anzeige.alter_jahre,
         )
 
     # ---- Meldebogen ------------------------------------------------------------------------------
@@ -300,11 +347,14 @@ def erzeuge_app(
             return fehlerseite(request, sitzung, sid, str(fehler), 502)
         if ref is None:
             return weiterleitung(request, "/", sid)
-        if ref.bewertung.weg is not Meldeweg.DEMIS:
+        b = ref.bewertung
+        if b.weg is Meldeweg.SACHSEN:
+            return landesbogen_zeigen(request, sitzung, sid, token, ref, fall)
+        if b.weg is not Meldeweg.DEMIS or b.kuerzel not in UNTERSTUETZTE_KUERZEL:
             return seite(request, "kein_demis.html", sitzung, sid, token=token, ref=ref, fall=fall, alter=anzeige.alter_jahre, heute=zustand.uhr().date())
         if entwurf is None:
-            entwurf = neuer_entwurf(fall, ref.bewertung.kuerzel, einstellungen.konfig, ref.kis_fall_id)
-            zustand.entwuerfe[(sitzung.benutzer, ref.kis_fall_id)] = entwurf
+            entwurf = neuer_entwurf(fall, b.kuerzel, einstellungen.konfig, ref.kis_fall_id)
+            zustand.entwuerfe[schluessel(sitzung, ref)] = entwurf
             zustand.audit.schreibe(entwurf.vorgang, sitzung.benutzer, "demis", "geoeffnet", zustand.uhr())
         return seite(request, "bogen.html", sitzung, sid, **bogen_kontext(sitzung, token, ref, fall, entwurf))
 
@@ -391,12 +441,12 @@ def erzeuge_app(
             return fehlerseite(request, sitzung, sid, str(fehler), 503)
         if ergebnis is None or not ergebnis.vollstaendig:
             return weiterleitung(request, f"/fall/{token}", sid)
-        schluessel = (sitzung.benutzer, ref.kis_fall_id)
+        eschluessel = schluessel(sitzung, ref)
         dauer = entwurf.dauer_s()
         if zustand.demis is None:
             # Versand nicht eingeschaltet (DEMIS_VERSAND fehlt): nur Freigabe dokumentieren
             zustand.audit.schreibe(entwurf.vorgang, sitzung.benutzer, "demis", "freigegeben_ohne_versand", zustand.uhr(), dauer)
-            del zustand.entwuerfe[schluessel]
+            del zustand.entwuerfe[eschluessel]
             return seite(request, "fertig.html", sitzung, sid, dauer=dauer, vorgang=entwurf.vorgang, quittung=None, quittung_id=None)
 
         # ---- Versand an DEMIS: höchstens einmal gleichzeitig, nie automatisch wiederholt ----
@@ -422,23 +472,23 @@ def erzeuge_app(
         finally:
             entwurf.im_versand = False
         zustand.audit.schreibe(entwurf.vorgang, sitzung.benutzer, "demis", "gesendet", zustand.uhr(), dauer, demis_id=quittung.meldungs_bundle_id)
-        zustand.entwuerfe.pop(schluessel, None)
+        zustand.entwuerfe.pop(eschluessel, None)
         quittung_id = None
         if quittung.pdf:
-            quittung_id = secrets.token_urlsafe(18)
-            zustand.quittungen[quittung_id] = GespeicherteQuittung(sitzung.benutzer, quittung.pdf)
+            quittung_id = datei_anbieten(sitzung.benutzer, quittung.pdf, "application/pdf", "DEMIS-Quittung.pdf")
         return seite(request, "fertig.html", sitzung, sid, dauer=dauer, vorgang=entwurf.vorgang, quittung=quittung, quittung_id=quittung_id)
 
-    @app.get("/quittung/{quittung_id}")
-    def quittung_herunterladen(request: Request, quittung_id: str):
+    @app.get("/quittung/{kennung}")
+    @app.get("/datei/{kennung}")
+    def datei_herunterladen(request: Request, kennung: str):
         sid, sitzung, umleitung = geschuetzt(request)
         if umleitung:
             return umleitung
-        q = zustand.quittungen.get(quittung_id)
-        if q is None or q.benutzer != sitzung.benutzer:
-            return fehlerseite(request, sitzung, sid, "Die Quittung ist nicht mehr verfügbar (bereits heruntergeladen oder abgelaufen).", 404)
-        del zustand.quittungen[quittung_id]  # nur einmal abrufbar, danach aus dem Arbeitsspeicher gelöscht
-        antwort = Response(q.pdf, media_type="application/pdf", headers={"Content-Disposition": 'attachment; filename="DEMIS-Quittung.pdf"'})
+        d = zustand.dateien.get(kennung)
+        if d is None or d.benutzer != sitzung.benutzer:
+            return fehlerseite(request, sitzung, sid, "Die Datei ist nicht mehr verfügbar (bereits heruntergeladen oder abgelaufen).", 404)
+        del zustand.dateien[kennung]  # nur einmal abrufbar, danach aus dem Arbeitsspeicher gelöscht
+        antwort = Response(d.inhalt, media_type=d.medientyp, headers={"Content-Disposition": f'attachment; filename="{d.dateiname}"'})
         return setze_cookie(antwort, sid)
 
     @app.post("/fall/{token}/verwerfen")
@@ -450,10 +500,163 @@ def erzeuge_app(
             return Response(status_code=403)
         ref = sitzung.faelle.get(token)
         if ref:
-            e = zustand.entwuerfe.pop((sitzung.benutzer, ref.kis_fall_id), None)
+            e = zustand.entwuerfe.pop(schluessel(sitzung, ref), None)
             if e:
                 zustand.audit.schreibe(e.vorgang, sitzung.benutzer, "demis", "verworfen", zustand.uhr(), e.dauer_s())
+            le = zustand.landesentwuerfe.pop(schluessel(sitzung, ref), None)
+            if le:
+                zustand.audit.schreibe(le.vorgang, sitzung.benutzer, "sachsen", "verworfen", zustand.uhr(), le.dauer_s())
         return weiterleitung(request, "/", sid)
+
+    # ---- Meldeweg umstellen (z. B. CDI: schwere Verlaufsform per DEMIS <-> Landesmeldung) ----------------
+    @app.post("/fall/{token}/weg")
+    def weg_wechseln(request: Request, token: str, csrf: str = Form("")):
+        sid, sitzung, umleitung = geschuetzt(request)
+        if umleitung:
+            return umleitung
+        if not csrf_pruefen(sitzung, request, csrf):
+            return Response(status_code=403)
+        ref = sitzung.faelle.get(token)
+        if ref is None or ref.bewertung.alternative is None:
+            return weiterleitung(request, "/", sid)
+        alt = ref.bewertung
+        ref.bewertung = getauscht(alt)
+        sitzung.weg_gewechselt ^= {(ref.kis_fall_id, alt.regel)}
+        zustand.audit.schreibe("-", sitzung.benutzer, ref.bewertung.weg.value, "meldeweg_gewechselt", zustand.uhr())
+        return weiterleitung(request, f"/fall/{token}", sid)
+
+    # ---- Landesmeldung Sachsen (Phase 6) ---------------------------------------------------------------
+    def landesentwurf_holen(sitzung: Sitzung, ref: FallRef, fall) -> LandesEntwurf:
+        k = schluessel(sitzung, ref)
+        entwurf = zustand.landesentwuerfe.get(k)
+        if entwurf is None:
+            meldung, kis_felder = landes_vorbelegung(
+                fall, ref.bewertung, einstellungen.konfig, einstellungen.melder, einstellungen.gesundheitsamt, zustand.uhr().date(),
+            )
+            entwurf = LandesEntwurf(ref.kis_fall_id, meldung, kis_felder)
+            zustand.landesentwuerfe[k] = entwurf
+            zustand.audit.schreibe(entwurf.vorgang, sitzung.benutzer, "sachsen", "geoeffnet", zustand.uhr())
+        return entwurf
+
+    def landes_kontext(token: str, ref: FallRef, fall, entwurf: LandesEntwurf) -> dict:
+        punkte = pruefe_landesmeldung(entwurf.meldung, zustand.uhr().date())
+        fehler = [p for p in punkte if p.art == "fehler"]
+        for feld in entwurf.ungueltig:
+            name = landesmodell.DATUMSFELDER.get(feld) or ("Anzahl der Impfungen" if feld == "impfungen_anzahl" else feld)
+            fehler.insert(0, landesmodell.Pruefpunkt(feld, f"{name}: Eingabe nicht verstanden (bitte TT.MM.JJJJ bzw. eine Zahl).", "fehler"))
+        status = {p.feld: p.art for p in punkte if p.art == "offen"} | {p.feld: "fehler" for p in fehler}
+        return dict(
+            token=token, ref=ref, fall=fall, entwurf=entwurf, m=entwurf.meldung, fehler=fehler,
+            offen=[p for p in punkte if p.art == "offen"], feldstatus=status, bereit=not fehler, alter=anzeige.alter_jahre,
+            heute=zustand.uhr().date(), uebermittlung=zustand.uebermittler.beschreibung,
+        )
+
+    def landesbogen_zeigen(request, sitzung, sid, token, ref, fall, status_code: int = 200):
+        entwurf = landesentwurf_holen(sitzung, ref, fall)
+        return seite(request, "sachsen.html", sitzung, sid, status_code, **landes_kontext(token, ref, fall, entwurf))
+
+    def landes_laden(sitzung: Sitzung, token: str):
+        ref = sitzung.faelle.get(token)
+        if ref is None or ref.bewertung.weg is not Meldeweg.SACHSEN:
+            return None, None, None
+        return ref, zustand.kis.lade_fall(ref.kis_fall_id), zustand.landesentwuerfe.get(schluessel(sitzung, ref))
+
+    @app.post("/fall/{token}/sachsen", response_class=HTMLResponse)
+    async def landesbogen_speichern(request: Request, token: str):
+        sid, sitzung, umleitung = geschuetzt(request)
+        if umleitung:
+            return umleitung
+        formular = await request.form()
+        if not csrf_pruefen(sitzung, request, formular.get("csrf")):
+            return Response(status_code=403)
+        try:
+            ref, fall, entwurf = landes_laden(sitzung, token)
+        except KisFehler as fehler:
+            return fehlerseite(request, sitzung, sid, str(fehler), 502)
+        if ref is None or entwurf is None:
+            return weiterleitung(request, "/", sid)
+        daten = {k: [str(w) for w in formular.getlist(k)] for k in formular.keys() if k != "csrf"}
+        entwurf.uebernimm(*landes_formular_an(entwurf.meldung, daten))
+        kontext = landes_kontext(token, ref, fall, entwurf)
+        if formular.get("aktion") == "vorschau":
+            if kontext["bereit"]:
+                return weiterleitung(request, f"/fall/{token}/sachsen/vorschau", sid)
+            return seite(request, "sachsen.html", sitzung, sid, 422, **kontext)
+        return seite(request, "sachsen.html", sitzung, sid, **kontext, gespeichert=True)
+
+    @app.get("/fall/{token}/sachsen/vorschau", response_class=HTMLResponse)
+    def landes_vorschau(request: Request, token: str):
+        sid, sitzung, umleitung = geschuetzt(request)
+        if umleitung:
+            return umleitung
+        try:
+            ref, fall, entwurf = landes_laden(sitzung, token)
+        except KisFehler as fehler:
+            return fehlerseite(request, sitzung, sid, str(fehler), 502)
+        if ref is None or entwurf is None:
+            return weiterleitung(request, "/", sid)
+        kontext = landes_kontext(token, ref, fall, entwurf)
+        if not kontext["bereit"]:
+            return weiterleitung(request, f"/fall/{token}", sid)
+        return seite(request, "sachsen_vorschau.html", sitzung, sid, **kontext)
+
+    @app.get("/fall/{token}/sachsen/entwurf.pdf")
+    def landes_entwurf_pdf(request: Request, token: str):
+        sid, sitzung, umleitung = geschuetzt(request)
+        if umleitung:
+            return umleitung
+        ref = sitzung.faelle.get(token)
+        entwurf = zustand.landesentwuerfe.get(schluessel(sitzung, ref)) if ref else None
+        if entwurf is None:
+            return weiterleitung(request, "/", sid)
+        try:
+            pdf = erzeuge_pdf(entwurf.meldung, entwurf.vorgang, entwurf=True)
+        except VorlageFehlt as fehler:
+            return fehlerseite(request, sitzung, sid, str(fehler), 503)
+        antwort = Response(pdf, media_type="application/pdf", headers={"Content-Disposition": 'inline; filename="Entwurf-Landesmeldung.pdf"'})
+        return setze_cookie(antwort, sid)
+
+    @app.post("/fall/{token}/sachsen/freigeben", response_class=HTMLResponse)
+    def landes_freigeben(request: Request, token: str, csrf: str = Form("")):
+        sid, sitzung, umleitung = geschuetzt(request)
+        if umleitung:
+            return umleitung
+        if not csrf_pruefen(sitzung, request, csrf):
+            return Response(status_code=403)
+        ref = sitzung.faelle.get(token)
+        if ref is None or ref.bewertung.weg is not Meldeweg.SACHSEN:
+            return weiterleitung(request, "/", sid)
+        k = schluessel(sitzung, ref)
+        with zustand.versand_sperre:  # Doppelklick: nur die erste Freigabe erzeugt eine Meldung
+            entwurf = zustand.landesentwuerfe.get(k)
+            if entwurf is None or entwurf.im_versand:
+                return weiterleitung(request, "/", sid)
+            fehler = [p for p in pruefe_landesmeldung(entwurf.meldung, zustand.uhr().date()) if p.art == "fehler"]
+            if fehler or entwurf.ungueltig:
+                return weiterleitung(request, f"/fall/{token}", sid)
+            entwurf.im_versand = True
+        try:
+            jetzt = zustand.uhr()
+            meldung = entwurf.meldung.model_copy(update={"datum": jetzt.date()})
+            paket = Paket(
+                entwurf.vorgang, erzeuge_pdf(meldung, entwurf.vorgang), als_json(erzeuge_datensatz(meldung, entwurf.vorgang, jetzt)),
+            )
+            ergebnis = zustand.uebermittler.uebermittle(paket)
+        except (VorlageFehlt, UebermittlungFehler) as fehler:
+            entwurf.im_versand = False
+            zustand.audit.schreibe(entwurf.vorgang, sitzung.benutzer, "sachsen", "erstellung_fehlgeschlagen", zustand.uhr())
+            return fehlerseite(request, sitzung, sid, f"{fehler} Die Meldung wurde nicht erstellt; der Entwurf bleibt erhalten.", 503)
+        dauer = entwurf.dauer_s()
+        zustand.landesentwuerfe.pop(k, None)
+        zustand.audit.schreibe(
+            entwurf.vorgang, sitzung.benutzer, "sachsen", "erstellt_abgelegt" if ergebnis.abgelegt else "erstellt", zustand.uhr(), dauer,
+        )
+        pdf_id = datei_anbieten(sitzung.benutzer, paket.pdf, "application/pdf", f"{paket.dateiname}.pdf")
+        json_id = datei_anbieten(sitzung.benutzer, paket.datensatz, "application/json", f"{paket.dateiname}.json")
+        return seite(
+            request, "sachsen_fertig.html", sitzung, sid, dauer=dauer, vorgang=entwurf.vorgang, ergebnis=ergebnis, pdf_id=pdf_id,
+            json_id=json_id, m=meldung,
+        )
 
     # ---- Betriebsprüfung für die IT (keine Patientendaten) ---------------------------------------
     @app.get("/gesundheit")

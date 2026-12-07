@@ -25,6 +25,7 @@ from meldeassistent.demis.meldung import pruefe_fragebogen_antworten
 from meldeassistent.demis.pakete import DemisPakete
 from meldeassistent.demis.vorbelegung import vorbelegung
 from meldeassistent.modell import KisFall
+from meldeassistent.sachsen.modell import Landesmeldung
 
 from .anzeige import datum_aus_eingabe
 
@@ -227,3 +228,36 @@ def bewerte_entwurf(entwurf: Entwurf, fall: KisFall, melder: Melder, konfig: Mel
     for name, roh in entwurf.ungueltig.items():
         fehler.append(Offen(f"feld-{name}", f"„{roh}“ ist kein gültiges Datum. Bitte TT.MM.JJJJ, MM.JJJJ oder JJJJ eingeben.", "fehler"))
     return Stand(fragen_a, fragen_s, offen, fehler, hinweise, bundle)
+
+
+# ---- Landesmeldung Sachsen (Phase 6) --------------------------------------------------------------------------
+@dataclass
+class LandesEntwurf:
+    """Entwurf einer Landesmeldung. Wie der DEMIS-Entwurf nur im Arbeitsspeicher (Regel 5)."""
+
+    kis_fall_id: str
+    meldung: Landesmeldung
+    kis_felder: set[str]  # Felder, die aus dem KIS vorbelegt wurden (Markierung „aus KIS“, solange unverändert)
+    vorgang: str = field(default_factory=lambda: str(uuid.uuid4()))
+    ungueltig: dict[str, str] = field(default_factory=dict)
+    geaendert: set[str] = field(default_factory=set)  # von der Ärztin/vom Arzt geänderte Felder
+    geoeffnet: float = field(default_factory=time.monotonic)
+    zuletzt: float = field(default_factory=time.monotonic)
+    im_versand: bool = False  # für die gemeinsame Aufräumlogik; Landesmeldungen werden nicht gesendet
+
+    def dauer_s(self) -> int:
+        return int(time.monotonic() - self.geoeffnet)
+
+    def herkunft(self, feld: str) -> str | None:
+        if feld in self.geaendert:
+            return "arzt"
+        if feld in self.kis_felder:
+            return "kis"
+        return None
+
+    def uebernimm(self, neu: Landesmeldung, ungueltig: dict[str, str]) -> None:
+        alt = self.meldung.model_dump()
+        for feld, wert in neu.model_dump().items():
+            if alt[feld] != wert:
+                self.geaendert.add(feld)
+        self.meldung, self.ungueltig, self.zuletzt = neu, ungueltig, time.monotonic()

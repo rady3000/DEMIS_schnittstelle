@@ -17,6 +17,7 @@ from meldeassistent.demis.client import DemisFehler, erzeuge_demis_client
 from meldeassistent.demis.pakete import PaketeFehlen, standard_pakete
 from meldeassistent.demis.validator import FhirValidator, ValidatorFehler, freier_port, starte_server
 from meldeassistent.konfig import KisKonfig, erzeuge_kis_adapter
+from meldeassistent.sachsen.uebermittlung import UebermittlungFehler, erzeuge_uebermittler, gesundheitsamt_aus_umgebung
 from meldeassistent.testdaten.demo_meldung import KONFIG, MELDER
 from meldeassistent.web.app import Einstellungen, erzeuge_app
 
@@ -71,9 +72,22 @@ def main() -> int:
             print("Abbruch: Echtbetrieb von DEMIS zusammen mit Testbetrieb der Anwendung ist nicht erlaubt.", file=sys.stderr)
             return 2
 
-    einstellungen = Einstellungen(benutzer=benutzer, melder=MELDER, konfig=KONFIG, testbetrieb=testbetrieb, cookie_sicher=os.environ.get("MELDE_COOKIE_SICHER") == "1")
+    try:
+        uebermittler = erzeuge_uebermittler()
+    except UebermittlungFehler as fehler:
+        print(f"Landesmeldung Sachsen kann nicht eingerichtet werden: {fehler}", file=sys.stderr)
+        return 2
+    print(f"Landesmeldung Sachsen: {uebermittler.beschreibung}")
+    gesundheitsamt = gesundheitsamt_aus_umgebung()
+    if not gesundheitsamt:
+        print("Hinweis: SACHSEN_GESUNDHEITSAMT ist nicht gesetzt. Das Empfängerfeld im Landesformular bleibt leer.")
+
+    einstellungen = Einstellungen(
+        benutzer=benutzer, melder=MELDER, konfig=KONFIG, testbetrieb=testbetrieb, cookie_sicher=os.environ.get("MELDE_COOKIE_SICHER") == "1",
+        gesundheitsamt=gesundheitsamt,
+    )
     audit = Audit(Path(os.environ.get("MELDE_AUDIT_LOG", "data/audit.log")))
-    app = erzeuge_app(erzeuge_kis_adapter(KisKonfig.aus_umgebung()), validator, pakete, audit, einstellungen, demis=demis)
+    app = erzeuge_app(erzeuge_kis_adapter(KisKonfig.aus_umgebung()), validator, pakete, audit, einstellungen, demis=demis, uebermittler=uebermittler)
     try:
         uvicorn.run(app, host=os.environ.get("MELDE_HOST", "127.0.0.1"), port=int(os.environ.get("MELDE_PORT", "8000")), access_log=False, log_level="info")
     finally:

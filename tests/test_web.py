@@ -262,11 +262,13 @@ def test_arbeitsliste_zeigt_faelle_mit_meldeweg(client):
     assert "A04.71" in zeile_fuer(html, "Testpatient, Anna") and "Intensivstation 1" in zeile_fuer(html, "Testpatient, Anna")
 
 
-def test_demis_faelle_haben_bearbeiten_und_andere_nur_ansehen(client):
+def test_demis_und_landesmeldungen_sind_bearbeitbar_klaerung_nur_ansehen(client):
+    # Seit Phase 6 lässt sich auch die Landesmeldung Sachsen bearbeiten (vorher nur "Ansehen")
     anmelden(client)
     html = client.get("/").text
     assert "Meldung bearbeiten" in zeile_fuer(html, "Testpatient, Anna")
-    assert "Ansehen" in zeile_fuer(html, "Testpatient, Dieter") and "Meldung bearbeiten" not in zeile_fuer(html, "Testpatient, Dieter")
+    assert "Landesmeldung bearbeiten" in zeile_fuer(html, "Testpatient, Dieter")
+    assert "Ansehen" in zeile_fuer(html, "Testpatient, Erwin") and "bearbeiten" not in zeile_fuer(html, "Testpatient, Erwin")
 
 
 def test_kis_ausfall_gibt_verstaendliche_meldung(pakete, validator, audit_pfad):
@@ -341,9 +343,10 @@ def test_ungueltiges_datum_wird_gemeldet_und_gueltiges_uebernommen(client):
 def test_fuer_demis_nicht_meldbare_faelle_gibt_es_keinen_bogen(client):
     anmelden(client)
     sachsen = client.get(f"/fall/{token_fuer(client, 'Testpatient, Dieter')}").text
-    assert "Landesmeldung Sachsen" in sachsen and "bogenform" not in sachsen
+    # kein DEMIS-Meldebogen, sondern (seit Phase 6) das Landesformular
+    assert "Landesmeldung Sachsen" in sachsen and 'id="bogenform"' not in sachsen and 'id="landesbogen"' in sachsen
     klaerung = client.get(f"/fall/{token_fuer(client, 'Testpatient, Gustav')}").text
-    assert "Klärung nötig" in klaerung and "Häufung" in klaerung and "bogenform" not in klaerung
+    assert "Klärung nötig" in klaerung and "Häufung" in klaerung and "bogenform" not in klaerung and "landesbogen" not in klaerung
 
 
 # =============================================================================================

@@ -1,0 +1,604 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Landesmeldung Sachsen (Datensatz des Meldeassistenten)",
+  "description": "Format meldeassistent/landesmeldung-sachsen, Version 1. Felder wie im LUA Sachsen, Arzt-Meldeformular, Stand August 2024.",
+  "type": "object",
+  "required": [
+    "format",
+    "version",
+    "formular",
+    "vorgang",
+    "erstellt",
+    "meldung"
+  ],
+  "properties": {
+    "format": {
+      "const": "meldeassistent/landesmeldung-sachsen"
+    },
+    "version": {
+      "const": 1
+    },
+    "formular": {
+      "type": "string"
+    },
+    "vorgang": {
+      "type": "string",
+      "description": "Vorgangsnummer (wie im Audit-Log)"
+    },
+    "erstellt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "meldung": {
+      "$ref": "#/$defs/Landesmeldung"
+    }
+  },
+  "$defs": {
+    "Landesmeldung": {
+      "additionalProperties": false,
+      "description": "Inhalt eines Arzt-Meldeformulars. Patientendaten: nur im Arbeitsspeicher, nie in Logs.",
+      "properties": {
+        "regel": {
+          "description": "Schlüssel der Regel im Regelwerk",
+          "title": "Regel",
+          "type": "string"
+        },
+        "grundlage": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Rechtsgrundlage, z. B. SächsIfSMeldeVO § 1 Abs. 1 Nr. 11",
+          "title": "Grundlage"
+        },
+        "erlaubte_meldearten": {
+          "default": [
+            "E",
+            "T"
+          ],
+          "description": "Laut Regelwerk zulässige Meldearten",
+          "items": {
+            "type": "string"
+          },
+          "title": "Erlaubte Meldearten",
+          "type": "array"
+        },
+        "icd_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Icd Code"
+        },
+        "nachname": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Nachname"
+        },
+        "vorname": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Vorname"
+        },
+        "geburtsdatum": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Geburtsdatum"
+        },
+        "geschlecht": {
+          "anyOf": [
+            {
+              "enum": [
+                "maennlich",
+                "weiblich",
+                "divers"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Geschlecht"
+        },
+        "hauptwohnsitz": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Hauptwohnsitz"
+        },
+        "kontakt": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Kontakt"
+        },
+        "aufenthaltsort": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Aufenthaltsort"
+        },
+        "meldeart": {
+          "anyOf": [
+            {
+              "enum": [
+                "V",
+                "E",
+                "T"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Meldeart"
+        },
+        "krankheit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Krankheit"
+        },
+        "erkrankt_am": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Erkrankt Am"
+        },
+        "gestorben_am": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Gestorben Am"
+        },
+        "erste_konsultation": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Erste Konsultation"
+        },
+        "krankenhaus": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Krankenhaus"
+        },
+        "aufnahme_am": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Aufnahme Am"
+        },
+        "its": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Its"
+        },
+        "beatmung": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Beatmung"
+        },
+        "entlassen_am": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Entlassen Am"
+        },
+        "abgesondert": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Abgesondert"
+        },
+        "geburtsland_staatsangehoerigkeit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Geburtsland Staatsangehoerigkeit"
+        },
+        "taetigkeit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Taetigkeit"
+        },
+        "arbeitsstelle": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Arbeitsstelle"
+        },
+        "symptome": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Symptome"
+        },
+        "labordaten": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Labordaten"
+        },
+        "diagnostiziert_am": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Diagnostiziert Am"
+        },
+        "labor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Labor"
+        },
+        "labornummer": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Labornummer"
+        },
+        "impfstatus": {
+          "anyOf": [
+            {
+              "enum": [
+                "unbekannt",
+                "ungeimpft",
+                "unvollstaendig",
+                "vollstaendig"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Impfstatus"
+        },
+        "impfungen_anzahl": {
+          "anyOf": [
+            {
+              "maximum": 20,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Impfungen Anzahl"
+        },
+        "letzte_impfung": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Letzte Impfung"
+        },
+        "taetigkeit_medizin": {
+          "default": false,
+          "title": "Taetigkeit Medizin",
+          "type": "boolean"
+        },
+        "taetigkeit_lebensmittel": {
+          "default": false,
+          "title": "Taetigkeit Lebensmittel",
+          "type": "boolean"
+        },
+        "betreuung_einrichtung": {
+          "default": false,
+          "title": "Betreuung Einrichtung",
+          "type": "boolean"
+        },
+        "einrichtung": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Einrichtung"
+        },
+        "spende": {
+          "anyOf": [
+            {
+              "enum": [
+                "ja",
+                "nein",
+                "unbekannt"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Spende"
+        },
+        "herkunft_tb_hep": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Herkunft Tb Hep"
+        },
+        "epi_hinweise": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Epi Hinweise"
+        },
+        "sofortmassnahmen": {
+          "default": [],
+          "items": {
+            "enum": [
+              "a",
+              "b",
+              "c",
+              "d",
+              "e"
+            ],
+            "type": "string"
+          },
+          "title": "Sofortmassnahmen",
+          "type": "array"
+        },
+        "krankenhaus_anschrift": {
+          "default": [],
+          "description": "Zeilen: Name, Straße, PLZ Ort, Telefon",
+          "items": {
+            "type": "string"
+          },
+          "title": "Krankenhaus Anschrift",
+          "type": "array"
+        },
+        "melder_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Melder Name"
+        },
+        "melder_telefon": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Melder Telefon"
+        },
+        "gesundheitsamt": {
+          "default": [],
+          "description": "Zeilen: Gesundheitsamt mit Anschrift, Telefon, Fax",
+          "items": {
+            "type": "string"
+          },
+          "title": "Gesundheitsamt",
+          "type": "array"
+        },
+        "datum": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Datum der Meldung",
+          "title": "Datum"
+        }
+      },
+      "required": [
+        "regel"
+      ],
+      "title": "Landesmeldung",
+      "type": "object"
+    }
+  }
+}

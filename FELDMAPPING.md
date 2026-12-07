@@ -118,6 +118,15 @@ sichtbar, gehen aber **nur in die sächsische Landesmeldung bzw. das PDF**, nich
 Umgekehrt verlangt DEMIS Angaben, die das Papierformular nicht kennt (Bundeswehr, Ausbruchszuordnung,
 Hospitalisierung je Fachabteilung, Impfinformationen als eigene Ressource).
 
+## H2. Umsetzungsstand Phase 6 (Landesformular, `src/meldeassistent/sachsen/`)
+
+Alle Felder des Arzt-Meldeformulars Seite 1 sind im Modell `Landesmeldung` abgebildet und werden ins PDF eingetragen (Feldnamen = JSON-Schlüssel).
+Aus dem KIS vorbelegt: Name, Vorname, Geburtsdatum, Geschlecht, Hauptwohnsitz, Kontaktdaten, Aufenthaltsort (Klinik + Station bei laufendem Aufenthalt), Krankheit (Regelwerk + ICD-Code/Text),
+Meldeart (V/E/T), erkrankt am, gestorben am, Krankenhaus-Einweisung (ja) und Datum, ITS (nur wenn Abschnitte vorliegen), Entlassung (nicht bei Tod), Labordaten, Labor, Labornummer,
+diagnostiziert am. Aus der Konfiguration: Gesundheitsamt, Krankenhaus (auch als Stempel), meldende Ärztin/meldender Arzt, Datum.
+Nur durch die Ärztin/den Arzt: erste Konsultation, Beatmung, Absonderung, Geburtsland/Staatsangehörigkeit, Tätigkeit, Arbeitsstelle, Symptome, Impfstatus, epidemiologische Hinweise, Spende,
+TB/Hepatitis-Herkunft, Kontaktpersonen/Infektionsquelle, Sofortmaßnahmen. Nicht ausgefüllt: „Meldung im Gesundheitsamt angenommen durch“ (Amt).
+
 ## I. Umsetzungsstand Phase 3 (Mapper `src/meldeassistent/demis/mapper.py`)
 
 Umgesetzt für **CDFD** (C. difficile schwer), **MYTD** (Tuberkulose) und **MSVD** (Masern), jeweils mit dem gemeinsamen Fragebogen (`Common`):

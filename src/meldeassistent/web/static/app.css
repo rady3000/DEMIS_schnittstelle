@@ -95,3 +95,8 @@ label.radio:hover { background: var(--hell); } label.radio input { width: 1.15re
 .frage textarea { width: 100%; max-width: 42rem; }
 .liste-offen a { text-decoration: none; } .liste-offen a:hover { text-decoration: underline; }
 .block dl.daten { grid-template-columns: minmax(11rem, 24rem) 1fr; }
+
+/* Landesmeldung Sachsen */
+.knopfleiste { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; margin: 1rem 0; }
+.frage input[type=text] { width: 100%; max-width: 42rem; } .frage input[size] { width: auto; }
+.weg-wechsel form { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; }

@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block titel %}Landesmeldung erstellt – DEMIS-Meldeassistent{% endblock %}
+{% block inhalt %}
+<section class="karte">
+  <h1>Landesmeldung erstellt</h1>
+  <p class="meldung ok" role="status">{{ ergebnis.beschreibung }}</p>
+  <p>
+    <a class="knopf" href="/datei/{{ pdf_id }}">Formular (PDF) herunterladen</a>
+    <a class="knopf sekundaer" href="/datei/{{ json_id }}">Datensatz (JSON) herunterladen</a>
+  </p>
+  <p class="klein">Beide Dateien enthalten Patientendaten. Sie können je nur einmal heruntergeladen werden und werden vom
+    Meldeassistenten nicht gespeichert{% if ergebnis.abgelegt %} (außer im Übergabeordner){% endif %}. Bitte nicht unverschlüsselt per E-Mail versenden.</p>
+  <h2>Nächste Schritte</h2>
+  <ol>
+    {% if not ergebnis.abgelegt %}<li>Formular an das Gesundheitsamt übermitteln{% if m.gesundheitsamt %} ({{ m.gesundheitsamt[0] }}){% endif %}: per Fax oder auf dem mit dem Gesundheitsamt vereinbarten sicheren Weg.</li>{% endif %}
+    <li>Das ausgedruckte Formular unterschreiben, falls das Gesundheitsamt eine Unterschrift verlangt.</li>
+    <li>Die Meldung im KIS dokumentieren (Datum, Vorgangs-ID).</li>
+  </ol>
+  <p>Bearbeitungszeit: <strong>{{ dauer // 60 }}:{{ '%02d' % (dauer % 60) }} Minuten</strong>.</p>
+  <p class="klein">Vorgangs-ID: {{ vorgang }}</p>
+  <p><a class="knopf sekundaer" href="/">Zurück zur Arbeitsliste</a></p>
+</section>
+{% endblock %}

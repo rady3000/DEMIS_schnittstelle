@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block titel %}Vorschau Landesmeldung – DEMIS-Meldeassistent{% endblock %}
+{% macro zeile(titel, wert) %}{% if wert not in (none, '', ()) %}<dt>{{ titel }}</dt><dd>{{ wert }}</dd>{% endif %}{% endmacro %}
+{% macro jn(wert) %}{{ 'ja' if wert is true else ('nein' if wert is false else '') }}{% endmacro %}
+{% block inhalt %}
+<p><a href="/fall/{{ token }}">← Zurück zum Formular</a></p>
+<h1>Vorschau der Landesmeldung</h1>
+<p class="untertitel">So wird das Arzt-Meldeformular ausgefüllt. Leere Angaben bleiben im Formular leer.</p>
+
+<section class="block"><h2>Meldung</h2><dl class="daten">
+  {{ zeile('Krankheit/Erreger', m.krankheit) }}
+  {{ zeile('Meldung wegen', L.MELDEART_TEXT.get(m.meldeart)) }}
+  {{ zeile('Rechtsgrundlage', m.grundlage) }}
+</dl></section>
+
+<section class="block"><h2>Patientin/Patient</h2><dl class="daten">
+  {{ zeile('Name, Vorname', m.anzeigename) }}
+  {{ zeile('Geburtsdatum', m.geburtsdatum|datum) }}
+  {{ zeile('Geschlecht', L.GESCHLECHT_TEXT.get(m.geschlecht)) }}
+  {{ zeile('Hauptwohnsitz', m.hauptwohnsitz) }}
+  {{ zeile('Kontaktdaten', m.kontakt) }}
+  {{ zeile('Derzeitiger Aufenthaltsort', m.aufenthaltsort) }}
+</dl></section>
+
+<section class="block"><h2>Verlauf, Klinik und Labor</h2><dl class="daten">
+  {% for feld in ('erkrankt_am', 'gestorben_am', 'erste_konsultation') %}{{ zeile(L.DATUMSFELDER[feld], m[feld]|datum) }}{% endfor %}
+  {{ zeile('Krankenhaus-Einweisung', jn(m.krankenhaus)|trim) }}
+  {{ zeile('Datum der Einweisung', m.aufnahme_am|datum) }}
+  {{ zeile('ITS', jn(m.its)|trim) }}
+  {{ zeile('Beatmungspflicht', jn(m.beatmung)|trim) }}
+  {{ zeile('Datum der Entlassung', m.entlassen_am|datum) }}
+  {{ zeile('Abgesondert zu Hause', jn(m.abgesondert)|trim) }}
+  {% for feld in ('geburtsland_staatsangehoerigkeit', 'taetigkeit', 'arbeitsstelle', 'symptome', 'labordaten') %}{{ zeile(L.TEXTFELDER[feld][0], m[feld]) }}{% endfor %}
+  {{ zeile('Diagnostiziert am', m.diagnostiziert_am|datum) }}
+  {{ zeile('Durch Labor', m.labor) }}
+  {{ zeile('Labornummer', m.labornummer) }}
+</dl></section>
+
+<section class="block"><h2>Impfstatus und epidemiologische Hinweise</h2><dl class="daten">
+  {{ zeile('Impfstatus', L.IMPFSTATUS_TEXT.get(m.impfstatus)) }}
+  {{ zeile('Anzahl der Impfungen', m.impfungen_anzahl) }}
+  {{ zeile('Datum der letzten Impfung', m.letzte_impfung|datum) }}
+  {% for feld, text in L.ANKREUZ.items() if m[feld] %}{{ zeile(text, 'ja') }}{% endfor %}
+  {{ zeile(L.TEXTFELDER['einrichtung'][0], m.einrichtung) }}
+  {{ zeile('Blut-/Organ-/Gewebespende (6 Monate)', L.SPENDE_TEXT.get(m.spende)) }}
+  {{ zeile(L.TEXTFELDER['herkunft_tb_hep'][0], m.herkunft_tb_hep) }}
+  {{ zeile(L.TEXTFELDER['epi_hinweise'][0], m.epi_hinweise) }}
+  {% for k in m.sofortmassnahmen %}{{ zeile('Sofortmaßnahme ' ~ k ~ ')', L.SOFORTMASSNAHMEN[k]) }}{% endfor %}
+</dl></section>
+
+<section class="block quelle-kis"><h2>Melder und Empfänger</h2><dl class="daten">
+  {{ zeile('Gesundheitsamt', m.gesundheitsamt|join(', ') or 'nicht eingerichtet') }}
+  {{ zeile('Krankenhaus', m.krankenhaus_anschrift|join(', ')) }}
+  {{ zeile('Meldende Ärztin/meldender Arzt', m.melder_name) }}
+</dl></section>
+
+{% if offen %}<section class="block"><h2>Hinweise</h2><ul class="hinweise">{% for p in offen %}<li>{{ p.text }}</li>{% endfor %}</ul></section>{% endif %}
+
+<section class="karte">
+  <p><a href="/fall/{{ token }}/sachsen/entwurf.pdf">Formular als PDF ansehen (Entwurf mit Wasserzeichen)</a></p>
+  <form method="post" action="/fall/{{ token }}/sachsen/freigeben">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <button type="submit" class="knopf gross">Freigeben und Meldung erstellen</button>
+    <a class="knopf sekundaer" href="/fall/{{ token }}">Zurück und ändern</a>
+  </form>
+  <p class="klein">Übermittlung: {{ uebermittlung }}. Es wird nichts automatisch an das Gesundheitsamt gesendet.</p>
+</section>
+{% endblock %}

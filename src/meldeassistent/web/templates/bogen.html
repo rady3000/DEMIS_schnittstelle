@@ -4,5 +4,6 @@
 <p><a href="/">← Zur Arbeitsliste</a></p>
 <h1>Meldebogen: {{ fall.patient.anzeigename }}</h1>
 <p class="untertitel">{{ ref.bewertung.grund }}</p>
+{% include "_weg_wechsel.html" %}
 {% include "_bogen.html" %}
 {% endblock %}
