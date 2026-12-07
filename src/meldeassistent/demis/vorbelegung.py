@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from meldeassistent.modell import Diagnose, Diagnosesicherheit, KisFall, Verstorben
 
-from meldeassistent.regelwerk import ICD_PRAEFIXE
+from meldeassistent.regelwerk import icd_fuer_kuerzel
 
 from .angaben import Meldeangaben, MelderKonfig
 
@@ -23,7 +23,7 @@ ITS_SCHWERER_VERLAUF_CDFD = "186431008:{288556008=305351004}"  # Aufnahme auf ei
 def finde_diagnose(fall: KisFall, kuerzel: str) -> Diagnose | None:
     """Die erste Diagnose des Falls, die zum Meldetatbestand passt."""
     for d in fall.diagnosen:
-        if d.icd_code and d.icd_code.startswith(ICD_PRAEFIXE[kuerzel]):
+        if d.icd_code and d.icd_code.startswith(icd_fuer_kuerzel(kuerzel)):
             return d
     return None
 

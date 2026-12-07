@@ -27,8 +27,10 @@ def zeile(icd, station="3A", laufend=True, verstorben=Verstorben.UNBEKANNT, sich
 @pytest.mark.parametrize(
     "icd,weg,kuerzel",
     [
-        ("A04.71", Meldeweg.DEMIS, "CDFD"), ("A04.70", Meldeweg.DEMIS, "CDFD"), ("A15.0", Meldeweg.DEMIS, "MYTD"), ("A16.2", Meldeweg.DEMIS, "MYTD"),
-        ("B05.9", Meldeweg.DEMIS, "MSVD"), ("J10.1", Meldeweg.SACHSEN, None), ("J09", Meldeweg.SACHSEN, None), ("J11.1", Meldeweg.SACHSEN, None),
+        # C. difficile ohne Intensivstation/Tod: Landesmeldung (DEMIS nur für die schwere Verlaufsform, siehe test_regelwerk.py)
+        ("A04.71", Meldeweg.SACHSEN, None), ("A04.70", Meldeweg.SACHSEN, None), ("A15.0", Meldeweg.DEMIS, "MYTD"), ("A16.2", Meldeweg.DEMIS, "MYTD"),
+        # J09 = zoonotische/pandemische Influenza: § 6 IfSG, DEMIS-Profil IZVD (früher fälschlich der Landesmeldung zugeordnet)
+        ("B05.9", Meldeweg.DEMIS, "MSVD"), ("J10.1", Meldeweg.SACHSEN, None), ("J09", Meldeweg.DEMIS, "IZVD"), ("J11.1", Meldeweg.SACHSEN, None),
         ("I10", Meldeweg.KEINER, None), ("J18.9", Meldeweg.KEINER, None), (None, Meldeweg.KEINER, None),
     ],
 )

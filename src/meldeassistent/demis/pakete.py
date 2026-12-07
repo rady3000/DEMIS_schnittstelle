@@ -82,6 +82,11 @@ class DemisPakete:
     def _codesystem(self, url: str) -> dict | None:
         return self.ressourcen.get(("CodeSystem", _ohne_version(url)))
 
+    def codesystem_codes(self, url: str) -> set[str]:
+        """Alle Codes eines Codesystems (auch verschachtelte); leer, wenn es das Codesystem nicht gibt."""
+        cs = self._codesystem(url)
+        return {k.code for k in self._codesystem_konzepte(cs)} if cs else set()
+
     def _codesystem_konzepte(self, cs: dict) -> list[Konzept]:
         """Alle Konzepte eines Codesystems, auch die verschachtelten (z. B. 'hospital' unter 'medFacility')."""
         ergebnis: list[Konzept] = []

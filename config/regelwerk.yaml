@@ -1,0 +1,149 @@
+# Regelwerk des DEMIS-Meldeassistenten: Welche Diagnose löst welche Meldung aus?
+#
+# Gepflegt von der Krankenhaushygiene, OHNE Programmierung. Nach jeder Änderung:
+#   .venv/bin/python -m meldeassistent.regelwerk --pruefen
+# (prüft Schreibweise, Codes und Widersprüche und zeigt, wie die Testfälle eingeordnet werden).
+#
+# Aufbau einer Regel
+#   name         Bezeichnung wie im Landesformular (erscheint in der Arbeitsliste und im PDF)
+#   icd          ICD-10-GM-Codes oder Anfänge davon ("A15" erfasst A15.0 bis A15.9)
+#   ausser_icd   (optional) Ausnahmen
+#   meldepflicht Spalten des Landesformulars: V = Verdacht, E = Erkrankung, T = Tod
+#   weg          demis    = ärztliche Meldung über DEMIS (§ 6 IfSG), Kürzel in "demis"
+#                sachsen  = Landesmeldung nach SächsIfSMeldeVO (Formular als PDF und Datensatz)
+#                klaerung = kein automatischer Weg, mit der Hygiene klären
+#   grundlage    Rechtsgrundlage (erscheint in der Begründung)
+#   bedingung    (optional, nur die unten erklärten Werte)
+#                schwerer_verlauf: gilt nur bei Intensivstation oder Tod; sonst gilt "sonst"
+#                haeufung:         gilt nur bei mindestens 2 laufenden Fällen derselben Regel auf derselben Station
+#   sonst        (optional) Weg, wenn die Bedingung NICHT erfüllt ist; ohne "sonst": nicht meldepflichtig
+#   hinweis      (optional) Text für die Ärztin/den Arzt
+#
+# Reihenfolge: Die ERSTE passende Regel gilt je Diagnose. Spezielle Codes deshalb vor allgemeinen.
+#
+# Quellen: Landesformular „Arzt-Meldeformular“ Stand 08/2024 (Spalten V/E/T, Seite 2),
+# SächsIfSMeldeVO vom 19.07.2024 (§ 1, im Original gelesen am 07.12.2026), § 6 IfSG,
+# DEMIS-Meldetatbestände aus rki.demis.common 3.0.0 (CodeSystem notificationDiseaseCategory).
+
+regelwerk:
+  version: 1
+  stand: "2026-12-07"
+  fachlich_geprueft: null   # Hygiene trägt nach Prüfung ein: "Name, Datum"
+
+regeln:
+  # ---------------------------------------------------------------------------------------------
+  # Sonderfälle zuerst
+  # ---------------------------------------------------------------------------------------------
+  - name: Clostridioides-difficile-Infektion, schwere Verlaufsform
+    icd: [A04.7]
+    meldepflicht: [V, E, T]
+    weg: demis
+    demis: CDFD
+    grundlage: § 6 Abs. 1 Nr. 1a IfSG
+    bedingung: schwerer_verlauf
+    hinweis: >-
+      Schwere Verlaufsform (RKI-Falldefinition): Aufnahme oder Verlegung auf eine Intensivstation wegen der CDI,
+      Kolektomie, Tod innerhalb von 30 Tagen mit CDI als Ursache oder Wiederaufnahme wegen Rückfall.
+      Der Assistent erkennt nur Intensivstation und Tod aus dem KIS; bitte prüfen und ggf. den Meldeweg umschalten.
+    sonst:
+      name: Clostridioides-difficile-Infektion mit toxinbildenden Stämmen
+      meldepflicht: [E, T]
+      weg: sachsen
+      grundlage: § 1 Abs. 1 Nr. 5 SächsIfSMeldeVO
+
+  - name: Zwei oder mehr nosokomiale Infektionen mit epidemischem Zusammenhang (Häufung)
+    icd: [A02, A03, A04, A05, A08, A09]
+    ausser_icd: [A04.7, A05.1, A03]   # CDI, Botulismus und Shigellose haben eigene Regeln
+    meldepflicht: [V, E, T]
+    weg: klaerung
+    grundlage: § 6 Abs. 3 IfSG (nichtnamentlich)
+    bedingung: haeufung
+    hinweis: >-
+      DEMIS bietet für Häufungen kein Profil. Das Landesformular sieht die Zeile „zwei oder mehr nosokomiale
+      Infektionen“ vor (nichtnamentlich). Bitte mit der Krankenhaushygiene klären. Einzelfälle von Gastroenteritis
+      sind nur bei Tätigkeit im Lebensmittelbereich (§ 42 IfSG) meldepflichtig.
+
+  # ---------------------------------------------------------------------------------------------
+  # § 6 IfSG mit DEMIS-Profil (Kürzel laut DEMIS). Umgesetzt im Meldebogen: CDFD, MYTD, MSVD.
+  # Für die übrigen zeigt der Assistent den Weg über das DEMIS-Meldeportal an.
+  # ---------------------------------------------------------------------------------------------
+  - {name: "Tuberkulose (behandlungsbedürftig)", icd: [A15, A16, A17, A18, A19], meldepflicht: [E, T], weg: demis, demis: MYTD, grundlage: § 6 Abs. 1 Nr. 1a IfSG}
+  - {name: "Masern", icd: [B05], meldepflicht: [V, E, T], weg: demis, demis: MSVD, grundlage: § 6 Abs. 1 Nr. 1 IfSG}
+  - {name: "Botulismus", icd: [A05.1], meldepflicht: [V, E, T], weg: demis, demis: CLOD, grundlage: § 6 Abs. 1 Nr. 1 IfSG}
+  - {name: "Cholera", icd: [A00], meldepflicht: [V, E, T], weg: demis, demis: VCHD, grundlage: § 6 Abs. 1 Nr. 1 IfSG}
+  - {name: "Coronavirus-Krankheit-2019 (COVID-19)", icd: [U07.1, U07.2], meldepflicht: [V, E, T], weg: demis, demis: CVDD, grundlage: § 6 Abs. 1 Nr. 1 IfSG}
+  - {name: "Humane spongiforme Enzephalopathie, außer familiär-hereditären Formen", icd: [A81.0], meldepflicht: [V, E, T], weg: demis, demis: CJKD, grundlage: § 6 Abs. 1 Nr. 1 IfSG}
+  - {name: "Subakute sklerosierende Panenzephalitis", icd: [A81.1], meldepflicht: [E, T], weg: demis, demis: SSPD, grundlage: § 6 Abs. 1 Nr. 1 IfSG}
+  - {name: "Diphtherie", icd: [A36], meldepflicht: [V, E, T], weg: demis, demis: CORD, grundlage: § 6 Abs. 1 Nr. 1 IfSG}
+  - {name: "Enteropathisches hämolytisch-urämisches Syndrom (HUS)", icd: [D59.3], meldepflicht: [V, E, T], weg: demis, demis: HUSD, grundlage: § 6 Abs. 1 Nr. 1 IfSG}
+  - {name: "Gelbfieber", icd: [A95], meldepflicht: [V, E, T], weg: demis, demis: GFVD, grundlage: § 6 Abs. 1 Nr. 1 IfSG}
+  - {name: "Ebolafieber", icd: [A98.4], meldepflicht: [V, E, T], weg: demis, demis: EBVD, grundlage: § 6 Abs. 1 Nr. 1 IfSG}
+  - {name: "Marburgfieber", icd: [A98.3], meldepflicht: [V, E, T], weg: demis, demis: MBVD, grundlage: § 6 Abs. 1 Nr. 1 IfSG}
+  - {name: "Lassafieber", icd: [A96.2], meldepflicht: [V, E, T], weg: demis, demis: LSVD, grundlage: § 6 Abs. 1 Nr. 1 IfSG}
+  - {name: "Hantavirus-Erkrankung, hämorrhagischer Verlauf", icd: [A98.5], meldepflicht: [V, E, T], weg: demis, demis: HTVD, grundlage: § 6 Abs. 1 Nr. 1 IfSG}
+  - {name: "Denguefieber", icd: [A90, A91], meldepflicht: [V, E, T], weg: demis, demis: DEND, grundlage: § 6 Abs. 1 Nr. 1 IfSG}
+  - {name: "Virusbedingtes hämorrhagisches Fieber", icd: [A92, A93, A94, A96, A98, A99], meldepflicht: [V, E, T], weg: demis, demis: HFAD, grundlage: § 6 Abs. 1 Nr. 1 IfSG}
+  - {name: "Akute Virushepatitis A", icd: [B15], meldepflicht: [V, E, T], weg: demis, demis: HAVD, grundlage: § 6 Abs. 1 Nr. 1 IfSG}
+  - {name: "Akute Virushepatitis B", icd: [B16], meldepflicht: [V, E, T], weg: demis, demis: HBVD, grundlage: § 6 Abs. 1 Nr. 1 IfSG}
+  - {name: "Akute Virushepatitis D", icd: [B17.0], meldepflicht: [V, E, T], weg: demis, demis: HDVD, grundlage: § 6 Abs. 1 Nr. 1 IfSG}
+  - {name: "Akute Virushepatitis C", icd: [B17.1], meldepflicht: [V, E, T], weg: demis, demis: HCVD, grundlage: § 6 Abs. 1 Nr. 1 IfSG}
+  - {name: "Akute Virushepatitis E", icd: [B17.2], meldepflicht: [V, E, T], weg: demis, demis: HEVD, grundlage: § 6 Abs. 1 Nr. 1 IfSG}
+  - {name: "Akute Virushepatitis, übrige Formen", icd: [B17.8, B17.9, B19], meldepflicht: [V, E, T], weg: demis, demis: HXXD, grundlage: § 6 Abs. 1 Nr. 1 IfSG}
+  - {name: "Keuchhusten", icd: [A37], meldepflicht: [V, E, T], weg: demis, demis: BPSD, grundlage: § 6 Abs. 1 Nr. 1 IfSG}
+  - {name: "Meningokokken-Meningitis oder -Sepsis", icd: [A39], meldepflicht: [V, E, T], weg: demis, demis: NEID, grundlage: § 6 Abs. 1 Nr. 1 IfSG}
+  - {name: "Milzbrand", icd: [A22], meldepflicht: [V, E, T], weg: demis, demis: BAND, grundlage: § 6 Abs. 1 Nr. 1 IfSG}
+  - {name: "Mumps", icd: [B26], meldepflicht: [V, E, T], weg: demis, demis: MPVD, grundlage: § 6 Abs. 1 Nr. 1 IfSG}
+  - {name: "Mpox", icd: [B04], meldepflicht: [V, E, T], weg: demis, demis: MPXD, grundlage: § 6 Abs. 1 Nr. 1 IfSG}
+  - {name: "Pocken", icd: [B03], meldepflicht: [V, E, T], weg: demis, demis: PKVD, grundlage: § 6 Abs. 1 Nr. 1 IfSG}
+  - {name: "Durch andere Orthopockenviren verursachte Krankheiten", icd: [B08.0], meldepflicht: [V, E, T], weg: demis, demis: OPXD, grundlage: § 6 Abs. 1 Nr. 1 IfSG}
+  - {name: "Pest", icd: [A20], meldepflicht: [V, E, T], weg: demis, demis: YPSD, grundlage: § 6 Abs. 1 Nr. 1 IfSG}
+  - {name: "Poliomyelitis", icd: [A80], meldepflicht: [V, E, T], weg: demis, demis: POVD, grundlage: § 6 Abs. 1 Nr. 1 IfSG}
+  - {name: "Rötelnembryopathie", icd: [P35.0], meldepflicht: [V, E, T], weg: demis, demis: RUND, grundlage: § 6 Abs. 1 Nr. 1 IfSG}
+  - {name: "Röteln", icd: [B06], meldepflicht: [V, E, T], weg: demis, demis: RUVD, grundlage: § 6 Abs. 1 Nr. 1 IfSG}
+  - {name: "Tollwut", icd: [A82], meldepflicht: [V, E, T], weg: demis, demis: RBVD, grundlage: § 6 Abs. 1 Nr. 1 IfSG}
+  - {name: "Typhus abdominalis", icd: [A01.0], meldepflicht: [V, E, T], weg: demis, demis: STYD, grundlage: § 6 Abs. 1 Nr. 1 IfSG}
+  - {name: "Paratyphus", icd: [A01.1, A01.2, A01.3, A01.4], meldepflicht: [V, E, T], weg: demis, demis: SPAD, grundlage: § 6 Abs. 1 Nr. 1 IfSG}
+  - {name: "Windpocken", icd: [B01], meldepflicht: [V, E, T], weg: demis, demis: VZWD, grundlage: § 6 Abs. 1 Nr. 1 IfSG}
+  - {name: "Zoonotische Influenza", icd: [J09], meldepflicht: [V, E, T], weg: demis, demis: IZVD, grundlage: § 6 Abs. 1 Nr. 1 IfSG}
+
+  # ---------------------------------------------------------------------------------------------
+  # SächsIfSMeldeVO § 1 Abs. 1: Erkrankung und Tod (kein Verdacht). Nicht über DEMIS.
+  # Angeborene Formen vor den allgemeinen (Listeriose, Toxoplasmose, Syphilis).
+  # ---------------------------------------------------------------------------------------------
+  - {name: "Angeborene Cytomegalie", icd: [P35.1], meldepflicht: [E, T], weg: sachsen, grundlage: § 1 Abs. 1 Nr. 1a SächsIfSMeldeVO}
+  - {name: "Angeborene Listeriose", icd: [P37.2], meldepflicht: [E, T], weg: sachsen, grundlage: § 1 Abs. 1 Nr. 1b SächsIfSMeldeVO}
+  - {name: "Angeborene Syphilis", icd: [A50], meldepflicht: [E, T], weg: sachsen, grundlage: § 1 Abs. 1 Nr. 1c SächsIfSMeldeVO}
+  - {name: "Angeborene Toxoplasmose", icd: [P37.1], meldepflicht: [E, T], weg: sachsen, grundlage: § 1 Abs. 1 Nr. 1d SächsIfSMeldeVO}
+  - {name: "Fetales Varizellensyndrom", icd: [P35.8], meldepflicht: [E, T], weg: sachsen, grundlage: § 1 Abs. 1 Nr. 2 SächsIfSMeldeVO,
+     hinweis: "P35.8 umfasst auch andere angeborene Viruskrankheiten: bitte prüfen, ob ein fetales Varizellensyndrom vorliegt."}
+  - {name: "Borreliose", icd: [A69.2], meldepflicht: [E, T], weg: sachsen, grundlage: § 1 Abs. 1 Nr. 3 SächsIfSMeldeVO}
+  - {name: "Brucellose", icd: [A23], meldepflicht: [E, T], weg: sachsen, grundlage: § 1 Abs. 1 Nr. 4 SächsIfSMeldeVO}
+  - {name: "Echinokokkose", icd: [B67], meldepflicht: [E, T], weg: sachsen, grundlage: § 1 Abs. 1 Nr. 6 SächsIfSMeldeVO}
+  - {name: "Gasbrand", icd: [A48.0], meldepflicht: [E, T], weg: sachsen, grundlage: § 1 Abs. 1 Nr. 7 SächsIfSMeldeVO}
+  - {name: "Herpes zoster", icd: [B02], meldepflicht: [E, T], weg: sachsen, grundlage: § 1 Abs. 1 Nr. 8 SächsIfSMeldeVO}
+  - {name: "Influenza", icd: [J10, J11], meldepflicht: [E, T], weg: sachsen, grundlage: § 1 Abs. 1 Nr. 9 SächsIfSMeldeVO,
+     hinweis: "In DEMIS gibt es nur die zoonotische Influenza (J09)."}
+  - {name: "Legionellose", icd: [A48.1, A48.2], meldepflicht: [E, T], weg: sachsen, grundlage: § 1 Abs. 1 Nr. 10 SächsIfSMeldeVO}
+  - {name: "Lepra", icd: [A30], meldepflicht: [E, T], weg: sachsen, grundlage: § 1 Abs. 1 Nr. 11 SächsIfSMeldeVO}
+  - {name: "Leptospirose", icd: [A27], meldepflicht: [E, T], weg: sachsen, grundlage: § 1 Abs. 1 Nr. 12 SächsIfSMeldeVO}
+  - {name: "Listeriose", icd: [A32], meldepflicht: [E, T], weg: sachsen, grundlage: § 1 Abs. 1 Nr. 13 SächsIfSMeldeVO}
+  - {name: "Malaria", icd: [B50, B51, B52, B53, B54], meldepflicht: [E, T], weg: sachsen, grundlage: § 1 Abs. 1 Nr. 14 SächsIfSMeldeVO}
+  - {name: "Ornithose", icd: [A70], meldepflicht: [E, T], weg: sachsen, grundlage: § 1 Abs. 1 Nr. 15 SächsIfSMeldeVO}
+  - {name: "Q-Fieber", icd: [A78], meldepflicht: [E, T], weg: sachsen, grundlage: § 1 Abs. 1 Nr. 16 SächsIfSMeldeVO}
+  - {name: "Rückfallfieber", icd: [A68], meldepflicht: [E, T], weg: sachsen, grundlage: § 1 Abs. 1 Nr. 17 SächsIfSMeldeVO}
+  - {name: "Shigellose", icd: [A03], meldepflicht: [E, T], weg: sachsen, grundlage: § 1 Abs. 1 Nr. 18 SächsIfSMeldeVO}
+  - {name: "Skabies", icd: [B86], meldepflicht: [E, T], weg: sachsen, grundlage: § 1 Abs. 1 Nr. 19 SächsIfSMeldeVO}
+  - {name: "Tetanus", icd: [A33, A34, A35], meldepflicht: [E, T], weg: sachsen, grundlage: § 1 Abs. 1 Nr. 20 SächsIfSMeldeVO}
+  - {name: "Toxoplasmose", icd: [B58], meldepflicht: [E, T], weg: sachsen, grundlage: § 1 Abs. 1 Nr. 21 SächsIfSMeldeVO}
+  - {name: "Trichinose", icd: [B75], meldepflicht: [E, T], weg: sachsen, grundlage: § 1 Abs. 1 Nr. 22 SächsIfSMeldeVO}
+  - {name: "Tularämie", icd: [A21], meldepflicht: [E, T], weg: sachsen, grundlage: § 1 Abs. 1 Nr. 23 SächsIfSMeldeVO}
+
+# SächsIfSMeldeVO § 1 Abs. 2: Tod infolge jeder sonstigen Infektionskrankheit (ICD-10-GM Kapitel I), außer AIDS.
+# Greift nur, wenn keine Regel oben passt. "Tod infolge": ob die Infektion todesursächlich war, bestätigt die Ärztin/der Arzt.
+tod_sonstige_infektion:
+  name: Übrige Infektionskrankheit, ausgenommen AIDS (Tod)
+  icd: [A, B]
+  ausser_icd: [B20, B21, B22, B23, B24]
+  weg: sachsen
+  grundlage: § 1 Abs. 2 SächsIfSMeldeVO
+  hinweis: Meldepflichtig ist der Tod INFOLGE der Infektion. Bitte im Bogen bestätigen, dass die Infektion todesursächlich war.

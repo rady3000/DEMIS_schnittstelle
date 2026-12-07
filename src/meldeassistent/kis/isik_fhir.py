@@ -181,6 +181,7 @@ class IsikFhirAdapter(KisAdapter):
                     laufend=aufenthalt.laufend,
                     station=aufenthalt.aktuelle_station,
                     verstorben=verstorben,
+                    intensivstation=aufenthalt.hatte_intensivstation,
                     diagnosen=diagnosen_je_fall.get(enc["id"], []),
                 )
             )

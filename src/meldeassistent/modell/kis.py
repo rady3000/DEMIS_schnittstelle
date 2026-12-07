@@ -161,4 +161,5 @@ class FallUebersicht(_Basis):
     laufend: bool
     station: str | None = None
     verstorben: Verstorben = Verstorben.UNBEKANNT
+    intensivstation: bool = Field(default=False, description="True, wenn ein Abschnitt des Aufenthalts auf der Intensivstation lag")
     diagnosen: list[Diagnose] = Field(default_factory=list)
