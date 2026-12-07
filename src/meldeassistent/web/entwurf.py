@@ -46,6 +46,8 @@ class Entwurf:
     ungueltig: dict[str, str] = field(default_factory=dict)  # Feldname -> Roheingabe, die nicht verstanden wurde
     geoeffnet: float = field(default_factory=time.monotonic)
     zuletzt: float = field(default_factory=time.monotonic)
+    im_versand: bool = False  # verhindert doppeltes Senden bei Doppelklick oder zwei Tabs
+    versand_unklar: bool = False  # Verbindung brach nach dem Abschicken ab: erneutes Senden nur mit Bestätigung
 
     def dauer_s(self) -> int:
         return int(time.monotonic() - self.geoeffnet)

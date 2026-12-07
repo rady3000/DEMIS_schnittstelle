@@ -7,7 +7,10 @@ Sicherheit (siehe PLAN.md / DATENSCHUTZ.md):
 - Fälle werden in Adressen nur über zufällige Kennungen angesprochen (nie KIS-IDs): Zugriffsprotokolle des
   Servers enthalten damit keine Patientenbezüge.
 - Entwürfe nur im Arbeitsspeicher; nach Freigabe/Verwerfen/Zeitablauf gelöscht (Regel 5).
-- Der Versand an DEMIS ist in dieser Phase NICHT angeschlossen (Regel 6): "Freigeben" speichert nur den Audit-Eintrag.
+- Versand an DEMIS (Phase 5) nur, wenn ein DemisClient übergeben wird (DEMIS_VERSAND=1). Ohne ihn speichert
+  "Freigeben" nur den Audit-Eintrag. Jede Meldung wird höchstens einmal automatisch gesendet; bei unklarem Ausgang
+  ist ein erneuter Versand nur nach ausdrücklicher Bestätigung möglich.
+- Die PDF-Quittung von DEMIS bleibt nur im Arbeitsspeicher (bis zum Herunterladen bzw. Zeitablauf, Regel 5).
 """
 
 from __future__ import annotations
@@ -16,6 +19,7 @@ import hmac
 import logging
 import re
 import secrets
+import threading
 import time
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
@@ -29,6 +33,7 @@ from fastapi.templating import Jinja2Templates
 
 from meldeassistent.audit import Audit
 from meldeassistent.demis.angaben import Melder, MelderKonfig
+from meldeassistent.demis.client import DemisAbgelehnt, DemisClient, DemisFehler, DemisVersandUnklar, Quittung
 from meldeassistent.demis.mapper import MeldungNichtMoeglich, erzeuge_meldung
 from meldeassistent.demis.meldung import pruefe_meldung
 from meldeassistent.demis.pakete import DemisPakete
@@ -87,19 +92,33 @@ class Sitzung:
     zuletzt: float = field(default_factory=time.monotonic)
 
 
+@dataclass
+class GespeicherteQuittung:
+    benutzer: str
+    pdf: bytes = field(repr=False)
+    zeit: float = field(default_factory=time.monotonic)
+
+
 class Zustand:
-    def __init__(self, kis: KisAdapter, validator: FhirValidator | None, pakete: DemisPakete, audit: Audit, einstellungen: Einstellungen, uhr: Callable[[], datetime]):
-        self.kis, self.validator, self.pakete, self.audit, self.e, self.uhr = kis, validator, pakete, audit, einstellungen, uhr
+    def __init__(
+        self, kis: KisAdapter, validator: FhirValidator | None, pakete: DemisPakete, audit: Audit, einstellungen: Einstellungen,
+        uhr: Callable[[], datetime], demis: DemisClient | None = None,
+    ):
+        self.kis, self.validator, self.pakete, self.audit, self.e, self.uhr, self.demis = kis, validator, pakete, audit, einstellungen, uhr, demis
         self.sitzungen: dict[str, Sitzung] = {}
         self.entwuerfe: dict[tuple[str, str], Entwurf] = {}  # (Benutzer, KIS-Fall) -> Entwurf
         self.fehlversuche: dict[str, list[float]] = {}
+        self.quittungen: dict[str, GespeicherteQuittung] = {}  # zufällige Kennung -> PDF (nur Arbeitsspeicher)
+        self.versand_sperre = threading.Lock()
 
     def aufraeumen(self) -> None:
         jetzt = time.monotonic()
         for sid in [s for s, v in self.sitzungen.items() if jetzt - v.zuletzt > self.e.leerlauf_s]:
             del self.sitzungen[sid]
-        for k in [k for k, v in self.entwuerfe.items() if jetzt - v.zuletzt > self.e.leerlauf_s]:
+        for k in [k for k, v in self.entwuerfe.items() if jetzt - v.zuletzt > self.e.leerlauf_s and not v.im_versand]:
             del self.entwuerfe[k]
+        for k in [k for k, v in self.quittungen.items() if jetzt - v.zeit > self.e.leerlauf_s]:
+            del self.quittungen[k]
 
 
 def erzeuge_app(
@@ -109,8 +128,10 @@ def erzeuge_app(
     audit: Audit,
     einstellungen: Einstellungen,
     uhr: Callable[[], datetime] = lambda: datetime.now().astimezone(),
+    demis: DemisClient | None = None,
 ) -> FastAPI:
-    zustand = Zustand(kis, validator, pakete, audit, einstellungen, uhr)
+    zustand = Zustand(kis, validator, pakete, audit, einstellungen, uhr, demis)
+    versand_ziel = demis.konfig.beschreibung if demis else None
     app = FastAPI(title="DEMIS-Meldeassistent", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.zustand = zustand
     vorlagen = Jinja2Templates(directory=str(HIER / "templates"))
@@ -140,7 +161,9 @@ def erzeuge_app(
 
     def seite(request: Request, name: str, sitzung: Sitzung, sid: str, status: int = 200, **kontext) -> Response:
         antwort = vorlagen.TemplateResponse(
-            request, name, {"csrf": sitzung.csrf, "benutzer": sitzung.benutzer, "testbetrieb": einstellungen.testbetrieb, **kontext}, status_code=status
+            request, name,
+            {"csrf": sitzung.csrf, "benutzer": sitzung.benutzer, "testbetrieb": einstellungen.testbetrieb, "versand_ziel": versand_ziel, **kontext},
+            status_code=status,
         )
         return setze_cookie(antwort, sid)
 
@@ -351,7 +374,7 @@ def erzeuge_app(
         return seite(request, "vorschau.html", sitzung, sid, token=token, ref=ref, ergebnis=ergebnis, abschnitte=abschnitte, entwurf=entwurf)
 
     @app.post("/fall/{token}/freigeben", response_class=HTMLResponse)
-    def freigeben(request: Request, token: str, csrf: str = Form("")):
+    def freigeben(request: Request, token: str, csrf: str = Form(""), trotz_unklar: str = Form("")):
         sid, sitzung, umleitung = geschuetzt(request)
         if umleitung:
             return umleitung
@@ -361,18 +384,62 @@ def erzeuge_app(
             ref, fall, entwurf = fall_laden(sitzung, token)
             if ref is None or entwurf is None:
                 return weiterleitung(request, "/", sid)
-            stand, ergebnis, _ = volle_pruefung(fall, entwurf, sitzung)
+            stand, ergebnis, bundle = volle_pruefung(fall, entwurf, sitzung)
         except KisFehler as fehler:
             return fehlerseite(request, sitzung, sid, str(fehler), 502)
         except ValidatorFehler as fehler:
             return fehlerseite(request, sitzung, sid, str(fehler), 503)
         if ergebnis is None or not ergebnis.vollstaendig:
             return weiterleitung(request, f"/fall/{token}", sid)
+        schluessel = (sitzung.benutzer, ref.kis_fall_id)
         dauer = entwurf.dauer_s()
-        # Phase 4: kein Versand. Der Versand an DEMIS folgt in Phase 5 (erst nach Rückfrage, Regel 6).
-        zustand.audit.schreibe(entwurf.vorgang, sitzung.benutzer, "demis", "freigegeben_ohne_versand", zustand.uhr(), dauer)
-        del zustand.entwuerfe[(sitzung.benutzer, ref.kis_fall_id)]
-        return seite(request, "fertig.html", sitzung, sid, dauer=dauer, vorgang=entwurf.vorgang)
+        if zustand.demis is None:
+            # Versand nicht eingeschaltet (DEMIS_VERSAND fehlt): nur Freigabe dokumentieren
+            zustand.audit.schreibe(entwurf.vorgang, sitzung.benutzer, "demis", "freigegeben_ohne_versand", zustand.uhr(), dauer)
+            del zustand.entwuerfe[schluessel]
+            return seite(request, "fertig.html", sitzung, sid, dauer=dauer, vorgang=entwurf.vorgang, quittung=None, quittung_id=None)
+
+        # ---- Versand an DEMIS: höchstens einmal gleichzeitig, nie automatisch wiederholt ----
+        with zustand.versand_sperre:
+            if entwurf.im_versand:
+                return fehlerseite(request, sitzung, sid, "Diese Meldung wird gerade gesendet. Bitte nicht doppelt freigeben.", 409)
+            if entwurf.versand_unklar and trotz_unklar != "ja":
+                return seite(request, "versand_fehler.html", sitzung, sid, 409, token=token, art="unklar", text=None, hinweise=[])
+            entwurf.im_versand = True
+        zustand.audit.schreibe(entwurf.vorgang, sitzung.benutzer, "demis", "versand_gestartet", zustand.uhr(), dauer)
+        try:
+            quittung: Quittung = zustand.demis.sende(bundle)
+        except DemisAbgelehnt as fehler:
+            zustand.audit.schreibe(entwurf.vorgang, sitzung.benutzer, "demis", "von_demis_abgelehnt", zustand.uhr())
+            return seite(request, "versand_fehler.html", sitzung, sid, 422, token=token, art="abgelehnt", text=str(fehler), hinweise=fehler.hinweise)
+        except DemisVersandUnklar as fehler:
+            entwurf.versand_unklar = True
+            zustand.audit.schreibe(entwurf.vorgang, sitzung.benutzer, "demis", "versand_unklar", zustand.uhr())
+            return seite(request, "versand_fehler.html", sitzung, sid, 502, token=token, art="unklar", text=str(fehler), hinweise=[])
+        except DemisFehler as fehler:
+            zustand.audit.schreibe(entwurf.vorgang, sitzung.benutzer, "demis", "versand_fehlgeschlagen", zustand.uhr())
+            return seite(request, "versand_fehler.html", sitzung, sid, 502, token=token, art="nicht_gesendet", text=str(fehler), hinweise=[])
+        finally:
+            entwurf.im_versand = False
+        zustand.audit.schreibe(entwurf.vorgang, sitzung.benutzer, "demis", "gesendet", zustand.uhr(), dauer, demis_id=quittung.meldungs_bundle_id)
+        zustand.entwuerfe.pop(schluessel, None)
+        quittung_id = None
+        if quittung.pdf:
+            quittung_id = secrets.token_urlsafe(18)
+            zustand.quittungen[quittung_id] = GespeicherteQuittung(sitzung.benutzer, quittung.pdf)
+        return seite(request, "fertig.html", sitzung, sid, dauer=dauer, vorgang=entwurf.vorgang, quittung=quittung, quittung_id=quittung_id)
+
+    @app.get("/quittung/{quittung_id}")
+    def quittung_herunterladen(request: Request, quittung_id: str):
+        sid, sitzung, umleitung = geschuetzt(request)
+        if umleitung:
+            return umleitung
+        q = zustand.quittungen.get(quittung_id)
+        if q is None or q.benutzer != sitzung.benutzer:
+            return fehlerseite(request, sitzung, sid, "Die Quittung ist nicht mehr verfügbar (bereits heruntergeladen oder abgelaufen).", 404)
+        del zustand.quittungen[quittung_id]  # nur einmal abrufbar, danach aus dem Arbeitsspeicher gelöscht
+        antwort = Response(q.pdf, media_type="application/pdf", headers={"Content-Disposition": 'attachment; filename="DEMIS-Quittung.pdf"'})
+        return setze_cookie(antwort, sid)
 
     @app.post("/fall/{token}/verwerfen")
     def verwerfen(request: Request, token: str, csrf: str = Form("")):
@@ -396,6 +463,6 @@ def erzeuge_app(
         except KisFehler as fehler:
             kis = f"FEHLER: {fehler}"
         pruefer = "nicht eingerichtet" if zustand.validator is None else ("bereit" if zustand.validator.ist_bereit() else "FEHLER: nicht erreichbar")
-        return JSONResponse({"kis": kis, "validator": pruefer, "testbetrieb": einstellungen.testbetrieb})
+        return JSONResponse({"kis": kis, "validator": pruefer, "testbetrieb": einstellungen.testbetrieb, "demis_versand": versand_ziel or "aus"})
 
     return app

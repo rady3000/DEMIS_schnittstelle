@@ -2,6 +2,21 @@
 
 ## [Unveröffentlicht]
 
+### Phase 5 – Versand an DEMIS (programmiert, wartet auf das Testzertifikat, 07.12.2026)
+- DEMIS-Client (`meldeassistent.demis.client`): Anmeldung mit Klinik-Zertifikat (.p12, mTLS) und Token aus dem Realm HOSPITAL, Versand an `notifications/disease/v6/fhir/$process-notification`,
+  Auswertung der Quittung (DEMIS-Vorgangsnummer, zuständiges Gesundheitsamt, PDF) und der Begründung bei Ablehnung. Endpunkte nach gematik-Wiki (Stand 18.11.2026).
+- Schutzregeln: Versand nur mit `DEMIS_VERSAND=1`; Standard Testumgebung, andere Adressen im Testmodus abgelehnt; Echtbetrieb nur ausdrücklich und nur mit `https://demis.rki.de`.
+  Kein automatisches Wiederholen; „Versand unklar“ bei Abbruch nach dem Abschicken, erneutes Senden nur nach Bestätigung; Sperre gegen Doppelklick/zweiten Tab.
+  Geheimnisse nie in `repr`, Fehlermeldungen oder Protokoll.
+- Oberfläche: „Freigeben und senden“ mit sichtbarem Ziel (Band und Knopf), Ergebnisseite mit Gesundheitsamt und Vorgangsnummer, PDF-Quittung einmalig herunterladbar (nur Arbeitsspeicher),
+  eigene Seiten für „abgelehnt“, „nicht gesendet“ und „unklar“. Audit-Log: neue Status `versand_gestartet`, `gesendet`, `von_demis_abgelehnt`, `versand_fehlgeschlagen`, `versand_unklar`; Feld `demis_id`.
+- Kommandozeile `python -m meldeassistent.demis.senden`: `--token-test` (nur Anmeldung), `--fall …` (bauen und prüfen), `--senden` (an die Testumgebung). Verweigert den Echtbetrieb.
+- Tests: 40 neue (Client, Zertifikat, Oberfläche, Kommandozeile) gegen einen Nachbau der DEMIS-Schnittstelle (`tests/fake_demis.py`) und das offizielle Antwortbeispiel des RKI; gesamt 332.
+  Mutationsprüfung: abgeschaltete Sperre bei „unklar“, abgeschalteter Testumgebungs-Schutz und Wiederholen nach Abbruch werden erkannt.
+- Neue Abhängigkeit `cryptography` (Lesen des .p12-Zertifikats). Version 0.5.0.
+- Geändert: Das Krankenhaus-Testzertifikat ist nicht mehr öffentlich im Wiki, es muss bei `demis-support@rki.de` beantragt werden (Entwurf der E-Mail: `docs/anfrage-demis-support.md`).
+- Umgebung: FHIR-Pakete werden jetzt von `packages-cdn.fhir.org` ausgeliefert (Weiterleitung von `packages2.fhir.org`); Host freigegeben, ebenso `test.demis.rki.de`.
+
 ### Phase 4 – Oberfläche (abgeschlossen, 29.10.2026)
 - Web-Anwendung (`python -m meldeassistent.web`): Anmeldung, Arbeitsliste der meldepflichtigen Befunde, Meldebogen, Vorschau, Freigabe (ohne Versand).
 - Meldebogen aus dem offiziellen DEMIS-Fragebogen erzeugt: Bedingte Felder (z. B. TB-Angaben nur bei TB, Impfstoff nur bei „Ja“, Sterbedatum nur bei „verstorben“), Herkunft je Angabe farblich und textlich gekennzeichnet,

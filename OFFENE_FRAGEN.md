@@ -1,6 +1,6 @@
 # OFFENE FRAGEN
 
-Stand: 28.10.2026 · Erledigt = ☑, offen = ☐.
+Stand: 07.12.2026 · Erledigt = ☑, offen = ☐.
 
 ## 0. Blocker der Entwicklungssitzung (Projektleitung/IT)
 - ☑ Freigegeben und genutzt: GitHub-Clone (RKI), `packages2.fhir.org`, `wiki.gematik.de`, `simplifier.net`, PyPI, Docker Hub.
@@ -8,17 +8,21 @@ Stand: 28.10.2026 · Erledigt = ☑, offen = ☐.
 - ☑ Landesformular (Stand 08/2024) wurde bereitgestellt: `vorlagen/LUA-HM-Arzt-Meldebogen.pdf`.
 - ☑ `tx.fhir.org` und `www.bfarm.de` freigegeben (erreichbar). **Aber:** `tx.fhir.org` führt ICD-10-GM nicht (Lizenz). Für DEMIS unkritisch (DEMIS-Meldung enthält keine ICD-Codes);
   ob SNOMED-Antworten (z. B. im CDFD-Fragebogen) dort geprüft werden können, wird in Phase 3 getestet.
+- ☑ **FHIR-Pakete (07.12.2026):** `packages2.fhir.org` leitet jetzt auf `packages-cdn.fhir.org` um; dieser Host und `test.demis.rki.de` wurden freigegeben.
 - ☐ **Docker Hub:** In der Entwicklungssitzung liefert Docker Hub dauerhaft HTTP 429 (Abruflimit). Das HAPI-Image kam über den Spiegel `mirror.gcr.io`.
   Für die Klinik-VM ist das unkritisch (eigene IP), sollte aber beim Betrieb bedacht werden (ggf. Klinik-eigene Registry).
 - ☐ **Noch gesperrt, nützlich für Phase 2:** `gemspec.gematik.de` (ISiK-Spezifikationstext; die Profile selbst sind über den Paketserver lesbar).
 - Hinweis: WebFetch erreicht neu freigegebene Hosts nicht, `curl` in der Shell schon. Das ist ein Werkzeug-, kein Sicherheitsproblem.
 
 ## 1. Fachliche Klärung mit dem DEMIS-Support / RKI (`demis-support@rki.de`)
+- ☐ **BLOCKER Phase 5 – Testzertifikat beantragen:** Seit der Wiki-Überarbeitung (18.11.2026) steht das Krankenhaus-Testzertifikat nicht mehr zum Download bereit,
+  sondern wird per E-Mail beantragt. E-Mail-Entwurf mit allen Fragen dieses Abschnitts: `docs/anfrage-demis-support.md`. **Absender: Projektleitung.**
+- ☐ **Passt die meldende Einrichtung zum Testzertifikat?** Wir melden in der Testumgebung als „Testkrankenhaus - gematik GmbH“ (IK 987654321). Prüft DEMIS die Einrichtung gegen das Zertifikat?
 - ☐ **Häufung nach § 6 Abs. 3 IfSG (z. B. Norovirus-Ausbruch):** Der Code `6.3` existiert, im Paket 3.0.0 fehlt ein Profil.
   Wie meldet ein Krankenhaus das über die FHIR-Schnittstelle? Nur über das Meldeportal?
 - ☐ **Endpunktversion:** Das Wiki nennt für Erkrankungsmeldungen `…/notifications/disease/v6/…` und
-  „striktere Profilierung“ `…/disease/v7/…` (Test: `prod-test` zeigt `v6`). Welche Version gehört zu `rki.demis.disease` 3.0.0
-  und welche Version ist heute für neue Anbindungen zu verwenden?
+  „Zukünftig für striktes Erkrankungsprofil“ `…/disease/v7/…`. Stand 18.11.2026 listet die Testumgebung (`qs`, `prod-test`) nur `v6`.
+  Der Meldeassistent sendet deshalb an `v6` (einstellbar: `DEMIS_API_VERSION`). Welche Version gehört zu `rki.demis.disease` 3.0.0, und wann wird `v7` Pflicht?
 - ☐ **Altpfade:** Die alten Pfade `/notification-api/…` und `/hospitalization/…` sind laut Wiki „DEPRECATED“. Bestätigen, dass wir nur die neuen nutzen.
 - ☐ **Zertifikate:** Zwei getrennte (§ 6 und ggf. § 7) oder nur § 6? Wir bräuchten nur § 6 (ärztliche Meldung). Pro IK-Nummer, 3 Jahre Laufzeit.
 - ☐ **Client-ID/Passwort pro Softwareprodukt** (Realm `HOSPITAL`): Produktname für den Antrag festlegen (Vorschlag: „DEMIS-Meldeassistent DRK Chemnitz-Rabenstein“).
@@ -86,6 +90,9 @@ Stand: 28.10.2026 · Erledigt = ☑, offen = ☐.
 
 ## 6. Datenschutz / Entscheidungen der Projektleitung
 - ☐ Darf die DEMIS-Quittung (PDF mit Meldungsdaten) gespeichert werden (Regel 5)? Aufbewahrungsdauer? Zugriffsrechte?
+  **Stand Phase 5:** Sie wird nicht gespeichert, sondern einmalig zum Herunterladen angeboten. Alternative: Ablage im KIS (braucht eine Schreibschnittstelle zu NEXUS).
+- ☐ **DEMIS-Vorgangsnummer im Audit-Log:** Neu ist das Feld `demis_id` (zufällige UUID ohne Patientenbezug), damit Rückfragen von Gesundheitsamt/DEMIS zuzuordnen sind. Einverstanden?
+- ☐ **„Versand unklar“:** Bricht die Verbindung nach dem Abschicken ab, sperrt der Assistent erneutes Senden bis zur Bestätigung „geklärt: nicht angekommen“. Wer klärt das im Haus (IT? Hygiene?) und wie (Rückfrage beim Gesundheitsamt)?
 - ☐ Datenschutzbeauftragten früh einbinden (Zuarbeit in Phase 7).
 - ☐ Besonderheit der Testumgebung: Das Wiki verlangt dort ausschließlich Testdaten. Das ist mit unserer Regel 1 identisch, Verstöße wären aber nicht rückholbar.
 

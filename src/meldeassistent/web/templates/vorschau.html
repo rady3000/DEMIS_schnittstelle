@@ -21,10 +21,11 @@
     <p class="meldung ok" role="status">Die Meldung wurde vom Meldungsprüfer ohne Fehler akzeptiert.</p>
     <form method="post" action="/fall/{{ token }}/freigeben">
       <input type="hidden" name="csrf" value="{{ csrf }}">
-      <button type="submit" class="knopf gross">Freigeben</button>
+      <button type="submit" class="knopf gross">{% if versand_ziel %}Freigeben und senden{% else %}Freigeben{% endif %}</button>
       <a class="knopf sekundaer" href="/fall/{{ token }}">Zurück und ändern</a>
     </form>
-    {% if testbetrieb %}<p class="klein">Testbetrieb: „Freigeben“ sendet nichts an DEMIS. Der Versand wird erst nach Einrichtung des Zertifikats angeschlossen.</p>{% endif %}
+    {% if versand_ziel %}<p class="klein">„Freigeben und senden“ übermittelt die Meldung an: <strong>{{ versand_ziel }}</strong>.</p>
+    {% else %}<p class="klein">Der Versand an DEMIS ist nicht eingeschaltet: „Freigeben“ sendet nichts.</p>{% endif %}
   </section>
 {% endif %}
 {% endblock %}

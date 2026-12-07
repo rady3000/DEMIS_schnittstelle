@@ -13,6 +13,7 @@ from pathlib import Path
 import uvicorn
 
 from meldeassistent.audit import Audit
+from meldeassistent.demis.client import DemisFehler, erzeuge_demis_client
 from meldeassistent.demis.pakete import PaketeFehlen, standard_pakete
 from meldeassistent.demis.validator import FhirValidator, ValidatorFehler, freier_port, starte_server
 from meldeassistent.konfig import KisKonfig, erzeuge_kis_adapter
@@ -57,9 +58,22 @@ def main() -> int:
             print(f"Warnung: {fehler} Die Vorschau ist nicht möglich.", file=sys.stderr)
             validator = None
 
+    try:
+        demis = erzeuge_demis_client()
+    except (DemisFehler, ValueError) as fehler:
+        print(f"DEMIS-Versand kann nicht eingerichtet werden: {fehler}", file=sys.stderr)
+        return 2
+    if demis is None:
+        print("DEMIS-Versand ist AUS (DEMIS_VERSAND=1 nicht gesetzt): 'Freigeben' sendet nichts.")
+    else:
+        print(f"DEMIS-Versand ist EIN: {demis.konfig.beschreibung}")
+        if demis.konfig.umgebung == "produktiv" and testbetrieb:
+            print("Abbruch: Echtbetrieb von DEMIS zusammen mit Testbetrieb der Anwendung ist nicht erlaubt.", file=sys.stderr)
+            return 2
+
     einstellungen = Einstellungen(benutzer=benutzer, melder=MELDER, konfig=KONFIG, testbetrieb=testbetrieb, cookie_sicher=os.environ.get("MELDE_COOKIE_SICHER") == "1")
     audit = Audit(Path(os.environ.get("MELDE_AUDIT_LOG", "data/audit.log")))
-    app = erzeuge_app(erzeuge_kis_adapter(KisKonfig.aus_umgebung()), validator, pakete, audit, einstellungen)
+    app = erzeuge_app(erzeuge_kis_adapter(KisKonfig.aus_umgebung()), validator, pakete, audit, einstellungen, demis=demis)
     try:
         uvicorn.run(app, host=os.environ.get("MELDE_HOST", "127.0.0.1"), port=int(os.environ.get("MELDE_PORT", "8000")), access_log=False, log_level="info")
     finally:

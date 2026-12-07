@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block titel %}Versand – DEMIS-Meldeassistent{% endblock %}
+{% block inhalt %}
+<section class="karte">
+  {% if art == "abgelehnt" %}
+  <h1>DEMIS hat die Meldung abgelehnt</h1>
+  <p class="meldung fehler" role="alert">Die Meldung wurde <strong>nicht angenommen</strong>. Ihre Angaben bleiben erhalten.</p>
+  {% if hinweise %}
+  <h2>Begründung von DEMIS</h2>
+  <ul class="fehlerliste">{% for h in hinweise if h.schwere != "info" %}<li><strong>{{ "Fehler" if h.schwere == "fehler" else "Warnung" }}:</strong> {{ h.text }}{% if h.ort %} <span class="klein">({{ h.ort }})</span>{% endif %}</li>{% endfor %}</ul>
+  {% endif %}
+  <p>Bitte die IT informieren: Der Meldungsprüfer des Meldeassistenten hatte die Meldung akzeptiert, DEMIS prüft strenger oder nach neueren Regeln.</p>
+  <p><a class="knopf" href="/fall/{{ token }}">Zurück zum Meldebogen</a></p>
+  {% elif art == "unklar" %}
+  <h1>Versand unklar</h1>
+  <p class="meldung fehler" role="alert">{{ text or "Beim letzten Versuch brach die Verbindung nach dem Abschicken ab. Ob DEMIS die Meldung erhalten hat, ist unklar." }}</p>
+  <p>Ein erneutes Senden kann eine <strong>doppelte Meldung</strong> beim Gesundheitsamt erzeugen. Bitte zuerst mit der IT klären, ob die Meldung angekommen ist.</p>
+  <form method="post" action="/fall/{{ token }}/freigeben">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="trotz_unklar" value="ja">
+    <button type="submit" class="knopf sekundaer">Geklärt: Meldung ist nicht angekommen – erneut senden</button>
+  </form>
+  <p><a class="knopf" href="/">Zurück zur Arbeitsliste</a></p>
+  {% else %}
+  <h1>Meldung nicht gesendet</h1>
+  <p class="meldung fehler" role="alert">{{ text }}</p>
+  <p>Die Meldung hat DEMIS <strong>nicht erreicht</strong>. Ihre Angaben bleiben erhalten; Sie können später erneut freigeben.</p>
+  <p><a class="knopf" href="/fall/{{ token }}/vorschau">Zur Vorschau</a> <a class="knopf sekundaer" href="/">Zur Arbeitsliste</a></p>
+  {% endif %}
+</section>
+{% endblock %}

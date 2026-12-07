@@ -10,7 +10,7 @@
 </head>
 <body hx-headers='{"X-CSRF-Token": "{{ csrf }}"}'>
   {% if testbetrieb %}
-  <div class="testband" role="note">TESTBETRIEB: Es werden ausschließlich erfundene Testdaten verwendet. Es wird nichts an DEMIS gesendet.</div>
+  <div class="testband" role="note">TESTBETRIEB: Es werden ausschließlich erfundene Testdaten verwendet. {% if versand_ziel %}Versand an: {{ versand_ziel }}.{% else %}Es wird nichts an DEMIS gesendet.{% endif %}</div>
   {% endif %}
   <header class="kopf">
     <a class="logo" href="/">DEMIS-Meldeassistent</a>

@@ -184,6 +184,34 @@ Datenschutz in der Oberfläche: Entwürfe nur im Arbeitsspeicher (nach Freigabe,
 Serverprotokoll enthält nur Adressmuster, keine Kennungen oder Inhalte; Audit-Log nur Vorgangs-ID, Zeit, Benutzer, Meldeweg, Status, Dauer; `Cache-Control: no-store`,
 strikte Content-Security-Policy, CSRF-Schutz, Cookie `HttpOnly` und `SameSite=Strict`.
 
+### Versand an DEMIS (Stand Phase 5, 07.12.2026)
+
+Quelle: gematik-Wissensdatenbank, Seiten „Informationen zur DEMIS-Testumgebung“ (Stand 18.11.2026), „Endpunkte, Zertifikate, User und Passwort“ (Stand 30.09.2026),
+„Nutzung der FHIR-Schnittstelle als Sender“, „OperationOutcome“; Antwortformat aus `rki.demis.common` 3.0.0 (`ProcessNotificationResponseParameters`, `ReceiptBundle`).
+
+| Schritt | Testumgebung | Echtbetrieb |
+|---|---|---|
+| Token (mTLS mit Klinik-Zertifikat, `grant_type=password`, Benutzer aus dem Zertifikat) | `https://test.demis.rki.de/auth/realms/HOSPITAL/protocol/openid-connect/token`, Client `demis-test` | `https://demis.rki.de/auth/realms/HOSPITAL/…`, Client-ID/Secret je Softwareprodukt von der DEMIS-Geschäftsstelle |
+| Meldung (`Authorization: Bearer`, `application/fhir+json`, `User-Agent: DEMIS-Meldeassistent/<Version>`) | `https://test.demis.rki.de/prod-test/notifications/disease/v6/fhir/$process-notification` | `https://demis.rki.de/notifications/disease/v6/fhir/$process-notification` |
+
+Antwort `200`: `Parameters` mit Quittung (DEMIS-Vorgangsnummer, zuständiges Gesundheitsamt, PDF) und `OperationOutcome`. `422`: abgelehnt, Begründung im `OperationOutcome`. `401/403`: Zugang abgelehnt. `503`: Wartung.
+
+Umsetzung (`demis/client.py`, `web/app.py`, `demis/senden.py`):
+- **Aus, bis eingeschaltet:** Ohne `DEMIS_VERSAND=1` gibt es keinen Client; „Freigeben“ sendet dann nichts. Standardziel ist die Testumgebung; im Testmodus wird jede andere Adresse abgelehnt.
+  Echtbetrieb nur mit `DEMIS_UMGEBUNG=produktiv` **und** der festen Adresse `https://demis.rki.de`, nie zusammen mit dem Testbetrieb der Anwendung.
+- **Höchstens einmal senden:** Kein automatisches Wiederholen. Sperre gegen Doppelklick und zweiten Tab. Bricht die Verbindung *nach* dem Abschicken ab (oder meldet DEMIS 5xx),
+  heißt das Ergebnis **„Versand unklar“**: erneutes Senden nur nach ausdrücklicher Bestätigung („geklärt: nicht angekommen“), sonst droht eine Doppelmeldung.
+- **Fehlerarten für die Ärztin/den Arzt:** abgelehnt (Begründung von DEMIS, Angaben bleiben), nicht gesendet (Netz, Zugang, Wartung; später erneut freigeben), unklar (s. o.).
+- **Quittung:** Die PDF-Quittung bleibt nur im Arbeitsspeicher und ist genau einmal herunterladbar (Speicherung im KIS ist eine offene Datenschutzfrage).
+  Das Audit-Log erhält zusätzlich die DEMIS-Vorgangsnummer (zufällige UUID ohne Patientenbezug), damit Rückfragen zuzuordnen sind.
+- **Zertifikat:** `.p12` außerhalb des Repositories; Passwort und Client-Secret aus Umgebungsvariablen oder Secret-Dateien (`…_DATEI`). Der Schlüssel liegt beim Laden nur verschlüsselt
+  und nur für Millisekunden in einem privaten Temp-Verzeichnis.
+- **Kommandozeile** (nur Testumgebung, nur synthetische Fälle): `python -m meldeassistent.demis.senden --token-test` prüft die Anmeldung ohne Meldung;
+  `--fall cdi` baut und prüft; erst `--senden` sendet. Als meldende Einrichtung dient dort das Testkrankenhaus des Testzertifikats (IK 987654321, Berlin).
+
+**Stopp Phase 5:** Das Krankenhaus-Testzertifikat steht seit November 2026 nicht mehr im Wiki, sondern wird per E-Mail bei `demis-support@rki.de` beantragt
+(Entwurf: `docs/anfrage-demis-support.md`). Bis dahin ist der Versand nur gegen den Nachbau der Schnittstelle getestet (`tests/fake_demis.py`).
+
 ## 9. Quellen (am 28.10.2026 gelesen)
 - RKI-Vorabveröffentlichung: `https://robert-koch-institut.github.io/DEMIS_FHIR-Profile_Vorabveroeffentlichung/` (Repository per `git clone` gelesen, Stand 20.04.2026)
 - FHIR-Pakete: `https://packages2.fhir.org/packages/rki.demis.disease` und `…/rki.demis.common` (Version 3.0.0)
@@ -198,6 +226,8 @@ strikte Content-Security-Policy, CSRF-Schutz, Cookie `HttpOnly` und `SameSite=St
 ## 10. Phasenplan
 Phase 0 Recherche/Plan → 1 Schein-KIS → 2 KIS-Adapter → 3 Mapping+Validator → 4 Oberfläche →
 5 DEMIS-Test (Stopp: Zertifikat) → 6 Sachsen-Weg → 7 Übergabe.
+
+Stand 07.12.2026: Phasen 0–4 abgeschlossen; Phase 5 programmiert und gegen einen Nachbau getestet, wartet auf das Testzertifikat.
 
 ## 11. Risiken
 - DEMIS-Profile und Endpunkte ändern sich (strikte Profilierung, neue API-Pfade) → Version als Konfiguration, `WARTUNG.md`.

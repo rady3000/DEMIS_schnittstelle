@@ -1,11 +1,28 @@
 {% extends "base.html" %}
 {% block inhalt %}
 <section class="karte">
+  {% if quittung %}
+  <h1>Meldung an DEMIS gesendet</h1>
+  <p class="meldung ok" role="status">DEMIS hat die Meldung angenommen ({{ versand_ziel }}).</p>
+  <dl class="daten">
+    <dt>Zuständiges Gesundheitsamt</dt><dd>{{ quittung.gesundheitsamt or "von DEMIS nicht angegeben" }}{% if quittung.gesundheitsamt_kennung %} ({{ quittung.gesundheitsamt_kennung }}){% endif %}</dd>
+    <dt>DEMIS-Vorgangsnummer</dt><dd>{{ quittung.meldungs_bundle_id or "–" }}</dd>
+  </dl>
+  {% if quittung.hinweise %}
+  <h2>Hinweise von DEMIS</h2>
+  <ul class="hinweise">{% for h in quittung.hinweise if h.schwere != "info" %}<li>{{ h.text }}</li>{% else %}<li>keine</li>{% endfor %}</ul>
+  {% endif %}
+  {% if quittung_id %}
+  <p><a class="knopf" href="/quittung/{{ quittung_id }}">Quittung (PDF) herunterladen</a></p>
+  <p class="klein">Die Quittung enthält Meldungsdaten. Sie kann nur einmal heruntergeladen werden und wird vom Meldeassistenten nicht gespeichert.</p>
+  {% endif %}
+  {% else %}
   <h1>Meldung freigegeben</h1>
   <p class="meldung ok" role="status">Die Meldung wurde geprüft und freigegeben.</p>
-  <p><strong>Wichtig:</strong> In dieser Programmversion ist der Versand an DEMIS noch nicht angeschlossen. Es wurde <strong>nichts gesendet</strong>.</p>
+  <p><strong>Wichtig:</strong> Der Versand an DEMIS ist nicht eingeschaltet. Es wurde <strong>nichts gesendet</strong>.</p>
+  {% endif %}
   <p>Bearbeitungszeit: <strong>{{ dauer // 60 }}:{{ '%02d' % (dauer % 60) }} Minuten</strong> (Ziel: unter 2 Minuten).</p>
   <p class="klein">Vorgangs-ID: {{ vorgang }}</p>
-  <p><a class="knopf" href="/">Zurück zur Arbeitsliste</a></p>
+  <p><a class="knopf {% if quittung_id %}sekundaer{% endif %}" href="/">Zurück zur Arbeitsliste</a></p>
 </section>
 {% endblock %}
